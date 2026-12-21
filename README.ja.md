@@ -1,4 +1,4 @@
-# LocalSwitch 2.1.0 · ローカルプロキシの切り替え
+# LocalSwitch 2.1.1 · ローカルプロキシの切り替え
 
 [简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
@@ -10,7 +10,7 @@
 
 1. Chrome で `chrome://extensions/` を開き、**デベロッパー モード**を有効にします。
 2. **パッケージ化されていない拡張機能を読み込む**を選び、リポジトリの `extension` フォルダを指定します。ZIP を使う場合は継続して使用する場所に展開し、直下に `manifest.json` があるフォルダを指定します。
-3. 同じフォルダから読み込んだ旧版は、拡張機能カードの再読み込みボタンで更新し、2.1.0 と表示されることを確認します。アンインストールするとローカルデータが消去されます。別のフォルダから読み込むと ID が変わり、設定を引き継げない場合があります。
+3. 同じフォルダから読み込んだ旧版は、拡張機能カードの再読み込みボタンで更新し、2.1.1 と表示されることを確認します。アンインストールするとローカルデータが消去されます。別のフォルダから読み込むと ID が変わり、設定を引き継げない場合があります。
 4. LocalSwitch をツールバーに固定します。モードを選ぶまでは Chrome のプロキシ設定が維持されます。プロキシやルールを登録する前でも**自動**を選択でき、初期状態では直接接続します。
 
 ## 表示言語
@@ -61,3 +61,11 @@
 - `npm run test:languages` ブラウザーの言語の検出、4 言語の切り替え、設定の保存、プロキシ状態を確認します。
 - `npm run test:diagnostics` は一時コピーに権限を事前付与して、タイムアウト通知と失敗時の操作をテストします。Chrome の権限ダイアログは対象外です。 `npm run test:loading` はページやリソースの読み込み中にプロキシを切り替えた際の再試行を確認します。
 - `node scripts/build-suffixes.mjs` で `public_suffix_list.dat` から `extension/public-suffixes.js` をオフラインで生成できます。同梱リストには MPL 2.0 が適用されます。 [同梱リストのライセンス](extension/MPL-2.0.txt)
+
+## ライセンス
+
+LocalSwitch 独自のコード、ドキュメント、アイコンには [MIT ライセンス](LICENSE) を適用します。商用利用、変更、再配布が可能です。複製物またはその重要な部分には著作権表示と許諾表示を含めてください。
+
+次の 2 ファイルには引き続き [MPL 2.0](extension/MPL-2.0.txt) が適用されます。
+
+[public_suffix_list.dat](public_suffix_list.dat) · [extension/public-suffixes.js](extension/public-suffixes.js)

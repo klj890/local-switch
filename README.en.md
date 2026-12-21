@@ -1,4 +1,4 @@
-# LocalSwitch 2.1.0 · Local proxy switching
+# LocalSwitch 2.1.1 · Local proxy switching
 
 [简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
@@ -10,7 +10,7 @@ A Chrome Manifest V3 extension for switching local proxies, routing by domain, a
 
 1. Open `chrome://extensions/` and enable **Developer mode**.
 2. Select **Load unpacked** and choose the repository's `extension` folder. If using a ZIP, extract it to a permanent location and select the folder that directly contains `manifest.json`.
-3. To upgrade an unpacked copy, use the reload button on its extension card and check that the version is 2.1.0. Uninstalling clears local data. Loading from a different folder may change the extension ID and leave existing settings under the old ID.
+3. To upgrade an unpacked copy, use the reload button on its extension card and check that the version is 2.1.1. Uninstalling clears local data. Loading from a different folder may change the extension ID and leave existing settings under the old ID.
 4. Pin LocalSwitch to the toolbar. Chrome keeps its current proxy configuration until you select a mode. You can enable **Auto** immediately, with direct connections as the initial fallback.
 
 ## Interface language
@@ -61,3 +61,11 @@ Required permissions are `proxy`, `storage`, and `activeTab`. Monitor optionally
 - `npm run test:languages` checks browser-language detection, all four languages, saved settings and proxy status.
 - Run `npm run test:diagnostics` for timeout alerts and failed-request actions with pregranted permissions in a temporary copy. This does not exercise Chrome's native permission prompt. Run `npm run test:loading` to check retries while the main document or a subresource is loading.
 - Run `node scripts/build-suffixes.mjs` to regenerate `extension/public-suffixes.js` offline from `public_suffix_list.dat`. The bundled list uses MPL 2.0. [License for the bundled list](extension/MPL-2.0.txt)
+
+## License
+
+The original LocalSwitch code, documentation and artwork are available under the [MIT License](LICENSE). Commercial use, modification and redistribution are allowed. Include the copyright and license notices in copies or substantial portions.
+
+The following files remain under the [MPL 2.0](extension/MPL-2.0.txt).
+
+[public_suffix_list.dat](public_suffix_list.dat) · [extension/public-suffixes.js](extension/public-suffixes.js)

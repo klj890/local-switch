@@ -1,4 +1,4 @@
-# LocalSwitch 2.1.0 · 本机代理切换
+# LocalSwitch 2.1.1 · 本机代理切换
 
 [简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
@@ -10,7 +10,7 @@
 
 1. 在 Chrome 打开 `chrome://extensions/`，开启「开发者模式」。
 2. 点击「加载已解压的扩展程序」，选择本项目的 `extension` 文件夹。如果使用 ZIP，先解压至固定位置，选择直接包含 `manifest.json` 的文件夹。
-3. 若已从同一路径加载旧版，直接点击扩展卡片上的重新加载按钮，核对版本 2.1.0。不要先卸载，卸载会清除本机存储。不同目录加载的未打包扩展可能具有不同 ID，无法自动共享原有配置。
+3. 若已从同一路径加载旧版，直接点击扩展卡片上的重新加载按钮，核对版本 2.1.1。不要先卸载，卸载会清除本机存储。不同目录加载的未打包扩展可能具有不同 ID，无法自动共享原有配置。
 4. 在工具栏固定 LocalSwitch。首次安装不接管 Chrome。选择「自动」即可先按默认方式直连，无需预先创建代理或规则。
 
 ## 界面语言
@@ -78,3 +78,11 @@
 - 执行 `npm run test:loading`，在临时副本中仅预授权本机解析的 HTTP .test 域名，验证主文档挂起、子资源挂起和加载中切换全局代理。检查目标地址和代理收到的主页面请求次数。
 
 参考 [Chrome webRequest](https://developer.chrome.com/docs/extensions/reference/api/webRequest)、[可选权限](https://developer.chrome.com/docs/extensions/reference/api/permissions)、[Chromium 代理说明](https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md)、[MV3 商店要求](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements)。
+
+## 许可
+
+LocalSwitch 自有代码、文档和图标采用 [MIT 许可](LICENSE)，允许商业使用、修改和再分发。分发副本或实质性部分时，请保留版权和许可声明。
+
+以下两个文件仍采用 [MPL 2.0](extension/MPL-2.0.txt)。
+
+[public_suffix_list.dat](public_suffix_list.dat) · [extension/public-suffixes.js](extension/public-suffixes.js)

@@ -1,0 +1,13 @@
+LocalSwitch
+Copyright (c) 2026 LocalSwitch contributors
+The original LocalSwitch code, documentation and artwork are licensed under
+the MIT License. See LICENSE.txt.
+
+Third-party data
+public-suffixes.js is derived from the Public Suffix List, including ICANN
+and PRIVATE entries. It remains subject to Mozilla Public License 2.0.
+See MPL-2.0.txt. The original list, conversion tool and source of the
+distributed file are available at https://github.com/klj890/local-switch
+under public_suffix_list.dat, scripts/build-suffixes.mjs and
+extension/public-suffixes.js, respectively.
+Upstream: https://publicsuffix.org/list/
