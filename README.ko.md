@@ -1,4 +1,4 @@
-# LocalSwitch 2.1.0 · 로컬 프록시 전환
+# LocalSwitch 2.1.1 · 로컬 프록시 전환
 
 [简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
@@ -10,7 +10,7 @@
 
 1. Chrome에서 `chrome://extensions/`를 열고 **개발자 모드**를 켭니다.
 2. **압축해제된 확장 프로그램을 로드합니다**를 선택하고 저장소의 `extension` 폴더를 지정합니다. ZIP을 사용하는 경우 계속 사용할 위치에 압축을 풀고 `manifest.json`이 바로 들어 있는 폴더를 지정합니다.
-3. 같은 위치에서 불러온 이전 버전은 확장 프로그램 카드의 새로고침 버튼으로 업데이트하고 버전이 2.1.0인지 확인합니다. 확장 프로그램을 제거하면 로컬 데이터가 삭제됩니다. 다른 위치에서 불러오면 확장 프로그램 ID가 달라져 기존 설정을 이어서 사용하지 못할 수 있습니다.
+3. 같은 위치에서 불러온 이전 버전은 확장 프로그램 카드의 새로고침 버튼으로 업데이트하고 버전이 2.1.1인지 확인합니다. 확장 프로그램을 제거하면 로컬 데이터가 삭제됩니다. 다른 위치에서 불러오면 확장 프로그램 ID가 달라져 기존 설정을 이어서 사용하지 못할 수 있습니다.
 4. LocalSwitch를 툴바에 고정합니다. 연결 모드를 선택하기 전까지는 Chrome의 기존 프록시 설정을 유지합니다. 프록시나 규칙을 등록하기 전에도 **자동** 모드를 사용할 수 있으며, 초기 기본값은 직접 연결입니다.
 
 ## 표시 언어
@@ -61,3 +61,11 @@
 - `npm run test:languages` 브라우저 언어 감지, 4개 언어 간 전환, 설정 저장 및 프록시 상태를 확인합니다.
 - `npm run test:diagnostics`는 임시 복사본에 권한을 미리 부여해 시간 초과 알림과 실패한 요청 관련 동작을 검증합니다. Chrome의 권한 확인 대화 상자는 테스트 범위에 포함되지 않습니다. `npm run test:loading`은 문서나 하위 리소스를 로딩하는 동안 프록시를 전환했을 때 재시도하는 동작을 검증합니다.
 - `node scripts/build-suffixes.mjs`는 `public_suffix_list.dat`를 바탕으로 `extension/public-suffixes.js`를 오프라인에서 생성합니다. 내장 목록에는 MPL 2.0이 적용됩니다. [내장 목록 라이선스](extension/MPL-2.0.txt)
+
+## 라이선스
+
+LocalSwitch에서 직접 작성한 코드와 문서, 아이콘에는 [MIT 라이선스](LICENSE)가 적용됩니다. 상업적 이용, 수정, 재배포가 가능하며, 복제본 또는 상당 부분을 배포할 때는 저작권 및 허가 고지를 포함해야 합니다.
+
+다음 두 파일에는 기존 [MPL 2.0](extension/MPL-2.0.txt)이 적용됩니다.
+
+[public_suffix_list.dat](public_suffix_list.dat) · [extension/public-suffixes.js](extension/public-suffixes.js)
