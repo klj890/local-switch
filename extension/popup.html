@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN" translate="no">
+<meta charset="utf-8">
+<title>LocalSwitch</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="popup.css">
+<script type="module" src="popup.js"></script>
+<body class="popup">
+<header><img src="icons/32.png" alt="" width="28" height="28"><h1>LocalSwitch</h1>
+<button type="button" class="icon" id="settings" title="管理情景模式和规则" aria-label="打开设置">
+<svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>
+</button></header>
+<main>
+<p id="notice" role="alert"></p>
+<fieldset id="modes" aria-label="代理模式">
+<label class="mode"><input type="radio" name="mode" value="global" id="global"><span>全局</span></label>
+<label class="mode"><input type="radio" name="mode" value="auto" id="auto"><span>自动</span></label>
+<label class="mode"><input type="radio" name="mode" value="direct" id="direct"><span>直连</span></label>
+</fieldset>
+<div class="flex" id="proxyRow"><label for="proxy">本机代理</label><select id="proxy"></select></div>
+<button id="setup" class="wide" hidden>添加本机代理</button>
+<small id="summary"></small>
+<div class="block" id="current" hidden>
+<div class="flex"><strong id="host"></strong><button class="text" id="copy">复制域名</button></div>
+<small id="matched"></small>
+<div class="flex actions-site"><button id="add">加入代理并刷新</button><button id="temp">临时 30 分钟</button></div>
+</div>
+<div id="temporary"></div>
+<div class="block">
+<div class="flex"><strong id="heading">失败请求</strong>
+<label class="checkbox"><input type="checkbox" id="monitor">监控</label></div>
+<small id="hint">开启后可查看本页失败资源。需授权读取 HTTP 和 HTTPS 网站的请求，仅在本机会话中处理。</small>
+<div id="failures"></div>
+<div id="bulk" hidden>
+<div class="flex"><label class="checkbox"><input id="all" type="checkbox">全选</label>
+<button class="text" id="temporaryBatch">临时代理</button></div>
+<button id="batch" class="wide primary">加入代理并刷新</button>
+</div>
+</div>
+<small id="autoNote" hidden>确认时可选择是否包含子域名。</small>
+<div class="flex"><button class="text" hidden id="undo">撤销上次添加</button><button class="text" id="manage">管理规则与代理</button></div>
+</main>
+<footer><span id="status" role="status">正在读取配置…</span><button id="release" hidden class="text" title="恢复 Chrome 原有代理设置">释放控制权</button></footer>
+<dialog id="confirmAdd" aria-labelledby="confirmTitle" aria-describedby="confirmHint">
+<h3 id="confirmTitle">确认加入代理</h3>
+<ul id="confirmHosts" aria-label="所选域名"></ul>
+<label id="mainDomainRow" hidden><input type="checkbox" id="mainDomain" checked>使用主域名</label>
+<label for="confirmKind">匹配范围</label>
+<select id="confirmKind" autofocus>
+<option value="suffix">域名及其子域名</option>
+<option value="exact">仅此域名</option>
+</select>
+<div id="confirmTarget"></div>
+<p id="confirmHint"></p>
+<div class="actions"><button id="cancelAdd" type="button">取消</button>
+<button id="applyAdd" type="button" class="primary">确认并刷新</button></div>
+</dialog>
+</body>
+</html>

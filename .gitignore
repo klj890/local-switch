@@ -1,0 +1,13 @@
+# Local dependencies, test output and build artifacts
+node_modules/
+coverage/
+playwright-report/
+test-results/
+LocalSwitch-*.zip
+*.log
+.DS_Store
+
+# Personal settings and exported proxy rules
+.env
+.env.*
+localswitch-config*.json

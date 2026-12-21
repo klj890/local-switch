@@ -1,0 +1,22 @@
+.options .rule-search, .options .url-tester { margin-top: 16px }
+.options .rule-search, .options .url-tester, .options .url-input { display: grid; gap: 6px }
+.options .rule-search { max-width: 360px }
+.options .url-tester { border-top: 1px solid var(--line); padding-top: 14px }
+.options .url-input { grid-template-columns: minmax(0, 1fr) auto }
+.options #testResult, .options #backupNotice { margin-top: 6px; overflow-wrap: anywhere }
+.options #testResult.invalid, .options #backupNotice.invalid { color: var(--error) }
+.options #ignored { list-style: none; margin: 0; padding: 0 }
+.options #rules .item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 23%) auto auto }
+.options #rules .target { width: auto }
+.options #rules .rule-buttons, .options .backup-actions { display: flex; flex-wrap: wrap; gap: 4px }
+.options #rules .checkbox { white-space: nowrap }
+.options .backup-actions { margin-top: 12px; gap: 8px }
+.options #patternHint { margin-top: 6px }
+.options dialog .rule-enabled { display: flex }
+.options aside button { margin-left: auto }
+@media (max-width: 590px) {
+  .options #rules .item { grid-template-columns: minmax(0, 1fr) auto; gap: 8px }
+  .options #rules .target { grid-column: 1 }
+  .options #rules .rule-buttons { grid-column: 1 / -1; justify-content: flex-end }
+  .options #rules .checkbox { grid-column: 2; grid-row: 1 / 3 }
+}

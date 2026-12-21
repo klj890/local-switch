@@ -1,0 +1,12 @@
+{
+  "name": "local-switch",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:browser": "node tests/browser.cjs",
+    "test:loading": "node tests/loading.cjs",
+    "test:diagnostics": "GRANTED_FIXTURE=1 node tests/diagnostics.cjs"
+  },
+  "devDependencies": { "playwright": "1.58.2" }
+}

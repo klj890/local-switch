@@ -1,0 +1,53 @@
+.popup { width: 376px; font-size: 13px; display:flex; flex-direction:column; max-height:598px }
+.popup header { padding: 7px 16px }
+.popup main { padding: 7px 16px 4px; overflow:auto }
+.flex { display:flex; justify-content:space-between; align-items:center; gap:8px }
+#modes { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; background:var(--canvas); border:1px solid var(--line); border-radius:12px; padding:4px }
+.mode { position:relative; justify-content:center; font-size:14px; font-weight:550; padding:7px 0; border-radius:8px }
+.mode input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:inherit }
+.mode:has(:focus-visible) { outline:2px solid var(--accent); outline-offset:1px }
+.mode:has(:checked) { background:var(--accent); color:var(--on-accent) }
+#proxyRow { margin:8px 0 4px }
+#proxy { flex:1; max-width:260px; padding:6px 8px }
+.block { border-top:1px solid var(--line); margin-top:8px; padding:6px 0 3px }
+#host, .failure strong, #temporary span { overflow-wrap:anywhere; min-width:0 }
+#host { font-size:15px }
+.actions-site { margin-top:6px }
+.actions-site > button { flex:1; padding:7px }
+#add { background:var(--pale); border-color:var(--pale) }
+#failures { overflow:auto; max-height:148px }
+.failure { padding:6px 0; border-bottom:1px solid var(--line) }
+.failure input { margin:2px 0 auto }
+.failure details { flex:1; min-width:0 }
+.failure summary { cursor:pointer }
+.failure summary small { margin-left:14px }
+.failure .text { padding:3px }
+.failure .add-one { font-size:17px; padding:1px 6px }
+.failure p { overflow-wrap:anywhere; user-select:text; font-size:12px; padding:5px 0 }
+.actions-error { justify-content:flex-start }
+#heading.warn { color:var(--error) }
+#batch { margin:0 0 4px }
+#autoNote { margin-bottom:5px }
+#manage { margin-left:auto; padding-right:0 }
+#temporary { color:var(--muted); font-size:12px }
+#notice { overflow-wrap:anywhere }
+footer { padding:6px 16px; min-height:40px }
+
+.popup header, .popup footer { flex:none }
+#temporary { max-height:76px; overflow:auto }
+#matched, #summary { overflow-wrap:anywhere }
+#current .flex > button.text { padding:3px }
+#bulk .text { padding:4px }
+#autoNote { margin:1px 0 }
+#manage { padding-top:4px; padding-bottom:4px }
+
+#confirmAdd { width:min(340px,94%); padding:18px; max-height:calc(100vh - 16px); overflow:auto }
+#confirmHosts { padding:8px 10px; margin:12px 0; list-style:none; max-height:92px; overflow:auto; overflow-wrap:anywhere; border-radius:8px; background:var(--pale); color:var(--accent); font-weight:600; line-height:1.7 }
+#confirmAdd label { margin:0 0 6px; font-weight:500 }
+#confirmKind { width:100% }
+#confirmTarget { overflow-wrap:anywhere; margin-top:12px }
+#confirmHint { font-size:12px; margin-top:4px }
+#confirmAdd .actions { margin-top:16px }
+
+#confirmAdd #mainDomainRow { display:flex; align-items:center; gap:7px; margin:0 0 12px; cursor:pointer }
+#confirmAdd #mainDomainRow[hidden] { display:none }
