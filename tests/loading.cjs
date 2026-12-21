@@ -38,6 +38,7 @@ async function main() {
   try {
     ctx.setDefaultTimeout(5000);
     const worker=ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+    await worker.evaluate(()=>chrome.storage.local.set({language:'zh'}));
     const popup=await ctx.newPage();
     await popup.goto(new URL('popup.html',worker.url()).href);
     await popup.click('#auto');

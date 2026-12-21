@@ -1,14 +1,22 @@
 export const grants = {permissions:['webRequest'], origins:['http://*/*','https://*/*']};
-const failures = {
-  ERR_CONNECTION_TIMED_OUT:'连接超时', ERR_TIMED_OUT:'请求超时',
-  ERR_CONNECTION_RESET:'连接被重置', ERR_NAME_NOT_RESOLVED:'DNS 解析失败',
-  ERR_NAME_RESOLUTION_FAILED:'DNS 解析失败', ERR_CONNECTION_REFUSED:'连接被拒绝',
-  ERR_ADDRESS_UNREACHABLE:'目标地址不可达', ERR_CONNECTION_CLOSED:'连接已关闭',
-  ERR_CONNECTION_FAILED:'连接失败', ERR_CONNECTION_ABORTED:'连接中断',
-  ERR_EMPTY_RESPONSE:'服务器无响应', ERR_PROXY_CONNECTION_FAILED:'本机代理连接失败',
-  ERR_TUNNEL_CONNECTION_FAILED:'代理隧道建立失败', ERR_SOCKS_CONNECTION_FAILED:'SOCKS 连接失败',
-  ERR_SOCKS_CONNECTION_HOST_UNREACHABLE:'SOCKS 无法访问目标', ERR_DNS_TIMED_OUT:'DNS 解析超时'
-};
+const failures = new Set([
+  'ERR_CONNECTION_TIMED_OUT',
+  'ERR_TIMED_OUT',
+  'ERR_CONNECTION_RESET',
+  'ERR_NAME_NOT_RESOLVED',
+  'ERR_NAME_RESOLUTION_FAILED',
+  'ERR_CONNECTION_REFUSED',
+  'ERR_ADDRESS_UNREACHABLE',
+  'ERR_CONNECTION_CLOSED',
+  'ERR_CONNECTION_FAILED',
+  'ERR_CONNECTION_ABORTED',
+  'ERR_EMPTY_RESPONSE',
+  'ERR_PROXY_CONNECTION_FAILED',
+  'ERR_TUNNEL_CONNECTION_FAILED',
+  'ERR_SOCKS_CONNECTION_FAILED',
+  'ERR_SOCKS_CONNECTION_HOST_UNREACHABLE',
+  'ERR_DNS_TIMED_OUT'
+]);
 export function siteHost(raw) {
   try {
     const u = new URL(raw);
@@ -20,15 +28,37 @@ export function siteHost(raw) {
 }
 export function failureOf({url,error,tabId}) {
   const code = error?.replace(/^net::/,'');
-  if (!Number.isInteger(tabId) || tabId < 0 || !Object.hasOwn(failures,code)) return null;
+  if (!Number.isInteger(tabId) || tabId < 0 || !failures.has(code)) return null;
+  const info = requestInfo(url);
+  return info && {...info, code, proxyError:/^ERR_(PROXY|TUNNEL|SOCKS)/.test(code)};
+}
+export function requestInfo(url) {
   const host = siteHost(url);
   if (!host) return null;
   const u = new URL(url);
-  // Never retain the original URL, credentials, query parameters or fragments.
+  // Discard credentials, query, fragment and high-risk path components before tracking.
   const path = u.pathname.split('/').map(part =>
     /%40|@/.test(part) || part.length > 32 || /^\d{8,}$/.test(part) ? '…' : part).join('/');
-  return {host, url:(u.origin + path).slice(0,240), code, reason:failures[code],
-    proxyError:/^ERR_(PROXY|TUNNEL|SOCKS)/.test(code)};
+  return {host, url:(u.origin + path).slice(0,240)};
+}
+
+// Pending requests are a live overlay. They never increment permanent error counts.
+export function combineRows(failures, slow) {
+  const rows = failures.map(row=>({...row,items:[...row.items]}));
+  for (const {info} of slow) {
+    let row = rows.find(r=>r.host === info.host);
+    if (!row) {
+      if (rows.length >= 32) continue;
+      row = {host:info.host,count:0,items:[]};
+      rows.push(row);
+    }
+    row.waiting = (row.waiting ?? 0)+1;
+    if (!row.items.some(item=>item.url===info.url)) {
+      row.items.push({...info,code:'waiting'});
+      row.items = row.items.slice(0,5);
+    }
+  }
+  return rows;
 }
 export function aggregate(groups, failure) {
   const rows = [...groups];

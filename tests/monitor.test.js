@@ -30,13 +30,13 @@ function storage(){
 }
 test('optional grants, late errors, isolation, close, ignore and revocation',async()=>{
   const local=storage(),session=storage(),badges=new Map();
-  const api={onBeforeRequest:event(),onCompleted:event(),onErrorOccurred:event()};
+  const api={onBeforeRequest:event(),onHeadersReceived:event(),onCompleted:event(),onErrorOccurred:event()};
   let allowed=false;
   globalThis.chrome={storage:{local,session},webRequest:api,
     permissions:{onAdded:event(),onRemoved:event(),contains:async()=>allowed},
     action:{async setBadgeBackgroundColor(){},async setBadgeText({tabId,text}){badges.set(tabId,text);}},
     tabs:{onUpdated:event(),onRemoved:event(),onReplaced:event()}};
-  const {snapshot,installMonitor,configure,forgetIgnored,pendingSubmission}=await import('../extension/monitor.js');
+  const {snapshot,installMonitor,configure,updatePreferences,pendingSubmission}=await import('../extension/monitor.js');
   installMonitor();
   const start=r=>api.onBeforeRequest.emit(r);
   const fail=r=>{start(r);api.onErrorOccurred.emit(r);};
@@ -47,9 +47,11 @@ test('optional grants, late errors, isolation, close, ignore and revocation',asy
   assert.deepEqual((await snapshot(2)).rows,[]);
   assert.equal(await configure(true),true);
   start({...req,type:'main_frame',requestId:'form',method:'POST'});
+  await snapshot(2);
   assert.equal(pendingSubmission(2),true);
   assert.equal(pendingSubmission(3),false);
   api.onCompleted.emit({requestId:'form'});
+  await snapshot(2);
   assert.equal(pendingSubmission(2),false);
   fail(req);
   fail({...req,tabId:3});
@@ -63,14 +65,93 @@ test('optional grants, late errors, isolation, close, ignore and revocation',asy
   chrome.tabs.onRemoved.emit(3);
   assert.deepEqual((await snapshot(3)).rows,[]);
   fail(req);
-  await forgetIgnored(['cdn.test']);
+  await updatePreferences({ignored:['cdn.test']});
   assert.equal(badges.get(2),'');
+  await updatePreferences({ignored:[]});
   fail(req);
   assert.equal((await snapshot(2)).rows.length,1);
   allowed=false;
   chrome.permissions.onRemoved.emit({permissions:['webRequest']});
-  assert.deepEqual(await snapshot(2),{enabled:false,rows:[]});
+  assert.deepEqual(await snapshot(2),{enabled:false,rows:[],timeoutSeconds:5});
   assert.equal(badges.get(2),'');
   assert.deepEqual(session.data,{});
   assert.deepEqual(local.data,{});
+});
+test('slow requests are actionable before failure and disappear on headers, abort, navigation or disable',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
+  const local=storage(),session=storage(),badges=new Map();
+  const api={onBeforeRequest:event(),onHeadersReceived:event(),onCompleted:event(),onErrorOccurred:event()};
+  globalThis.chrome={storage:{local,session},webRequest:api,
+    permissions:{onAdded:event(),onRemoved:event(),contains:async()=>true},
+    action:{async setBadgeBackgroundColor(){},async setBadgeText({tabId,text}){badges.set(tabId,text);}},
+    tabs:{onUpdated:event(),onRemoved:event(),onReplaced:event()}};
+  const {snapshot,installMonitor,configure,updatePreferences}=await import('../extension/monitor.js?timeouts');
+  installMonitor();
+  await configure(true);
+  const rows=async()=> (await snapshot(2)).rows;
+  const start=async (event=req)=>{ api.onBeforeRequest.emit(event); await rows(); };
+  const tick=async ms=>{ t.mock.timers.tick(ms); return rows(); };
+  await start();
+  assert.deepEqual(await tick(4999),[]);
+  const late=await tick(1);
+  assert.equal(late[0].waiting,1);
+  assert.equal(late[0].count,0);
+  assert.equal(badges.get(2),'1');
+  assert.doesNotMatch(JSON.stringify(session.data),/private|secret|fragment/);
+  api.onHeadersReceived.emit(req);
+  assert.deepEqual(await rows(),[]);
+  assert.equal(badges.get(2),'');
+  assert.deepEqual(await tick(5000),[]);
+  api.onCompleted.emit(req);
+  await start();
+  await tick(2000);
+  await updatePreferences({ignored:[],timeoutSeconds:1});
+  assert.equal((await rows())[0].waiting,1);
+  api.onErrorOccurred.emit(req);
+  const failed=await rows();
+  assert.equal(failed[0].count,1);
+  assert.equal(failed[0].waiting ?? 0,0);
+  await start({...req,type:'main_frame',requestId:'next'});
+  await start(req);
+  assert.equal((await tick(1000))[0].waiting,2);
+  api.onCompleted.emit(req);
+  assert.equal((await rows())[0].waiting,1);
+  api.onErrorOccurred.emit({...req,requestId:'next',error:'net::ERR_ABORTED'});
+  assert.deepEqual(await rows(),[]);
+  await start();
+  await updatePreferences({ignored:['cdn.test'],timeoutSeconds:1});
+  assert.deepEqual(await tick(1500),[]);
+  await updatePreferences({ignored:[],timeoutSeconds:0});
+  await start();
+  assert.deepEqual(await tick(30000),[]);
+  await updatePreferences({ignored:[],timeoutSeconds:1});
+  await start();
+  await tick(1500);
+  chrome.tabs.onRemoved.emit(2);
+  assert.deepEqual(await rows(),[]);
+  await start();
+  await configure(false);
+  assert.deepEqual(await tick(5000),[]);
+  assert.deepEqual(session.data,{});
+});
+test('resuming a worker restores outstanding warnings and clears them when a response arrives',async()=>{
+  const local=storage(),session=storage(),badges=new Map();
+  await local.set({monitoring:true,config:{data:{timeoutSeconds:2,ignored:[]}}});
+  const slow={requestId:'pending',tabId:7,info:{host:'assets.test',url:'https://assets.test/a'},
+    since:Date.now()-30000,slow:true,submission:false};
+  await session.set({'slow:7':[slow]});
+  const api={onBeforeRequest:event(),onHeadersReceived:event(),onCompleted:event(),onErrorOccurred:event()};
+  globalThis.chrome={storage:{local,session},webRequest:api,
+    permissions:{onAdded:event(),onRemoved:event(),contains:async()=>true},
+    action:{async setBadgeBackgroundColor(){},async setBadgeText({tabId,text}){badges.set(tabId,text);}},
+    tabs:{onUpdated:event(),onRemoved:event(),onReplaced:event()}};
+  const {installMonitor,snapshot}=await import('../extension/monitor.js?resumed');
+  installMonitor();
+  const state=await snapshot(7);
+  assert.equal(state.timeoutSeconds,2);
+  assert.equal(state.rows[0].waiting,1);
+  api.onHeadersReceived.emit({requestId:'pending'});
+  assert.deepEqual((await snapshot(7)).rows,[]);
+  assert.deepEqual(session.data,{});
+  assert.equal(badges.get(7),'');
 });
