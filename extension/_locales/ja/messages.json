@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "LocalSwitch · ローカルプロキシ切替"
+  },
+  "extTitle": {
+    "message": "LocalSwitch · プロキシを切り替える"
+  },
+  "extDescription": {
+    "message": "直接接続、自動切替、全体プロキシを切り替えます。応答の遅いリクエストや接続エラーを端末内で検出し、ドメインルールを追加できます。"
+  }
+}

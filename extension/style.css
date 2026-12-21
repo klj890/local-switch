@@ -95,3 +95,4 @@ dialog p { margin-top: 14px; font-size: 13px }
   .target { flex: 1 }
   header .wrap { padding: 10px 0 }
 }
+html[data-translating] body { visibility:hidden }

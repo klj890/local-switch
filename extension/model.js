@@ -1,8 +1,11 @@
+import { t } from './i18n.js';
 export const schemes = { http: 'PROXY', https: 'HTTPS', socks4: 'SOCKS', socks5: 'SOCKS5' };
-export const emptyConfig = () => ({ profiles: [], rules: [], fallback: 'direct', ignored: [], preferred: '' });
+export const DEFAULT_TIMEOUT = 5;
+export const MAX_TIMEOUT = 25;
+export const emptyConfig = () => ({ profiles: [], rules: [], fallback: 'direct', ignored: [], preferred: '', timeoutSeconds: DEFAULT_TIMEOUT });
 export const address = p => (p.host === '::1' ? '[::1]' : p.host) + ':' + p.port;
 export const description = p => p.scheme.toUpperCase() + ' · ' + address(p);
-export const targetName = (cfg, id) => id === 'direct' ? '直接连接' : cfg.profiles.find(p => p.id === id)?.name;
+export const targetName = (cfg, id) => id === 'direct' ? t('directName') : cfg.profiles.find(p => p.id === id)?.name;
 
 function check(ok, message) {
   if (!ok) throw new Error(message);
@@ -12,27 +15,27 @@ export function domain(value) {
   const host = value.trim().toLowerCase().replace(/\.$/, '');
   check(host.length <= 253 && host.split('.').every(label =>
     /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)),
-    '请输入纯域名，例如 example.com。国际化域名请用 Punycode。');
+    t('badDomain'));
   return host;
 }
 
 // Rebuild every record at the privilege boundary. Never accept proxy configs or scripts.
 export function normalize(input) {
-  check(Array.isArray(input.profiles) && input.profiles.length <= 32, '最多支持 32 个情景模式。');
-  check(Array.isArray(input.rules) && input.rules.length <= 500, '最多支持 500 条规则。');
+  check(Array.isArray(input.profiles) && input.profiles.length <= 32, t('maxProfiles'));
+  check(Array.isArray(input.rules) && input.rules.length <= 500, t('maxRules'));
   const ids = new Set(['direct']);
   const names = new Set(['自动切换', '直接连接', '未接管']);
   const endpoints = new Set();
   const profiles = input.profiles.map(({id, name, scheme, host, port}) => {
-    check(typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id) && !ids.has(id), '情景模式编号无效。');
+    check(typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id) && !ids.has(id), t('invalidId'));
     name = name.trim();
     check(name.length && name.length <= 32 && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name)
-      && !names.has(name), '名称为空、重复或包含无效字符。');
-    check(typeof scheme === 'string' && Object.hasOwn(schemes, scheme), '代理协议无效。');
-    check(host === '127.0.0.1' || host === '::1', '只允许本机回环地址。');
-    check(Number.isInteger(port) && port > 0 && port <= 65535, '端口范围为 1–65535。');
+      && !names.has(name), t('invalidName'));
+    check(typeof scheme === 'string' && Object.hasOwn(schemes, scheme), t('invalidProtocol'));
+    check(host === '127.0.0.1' || host === '::1', t('loopbackOnly'));
+    check(Number.isInteger(port) && port > 0 && port <= 65535, t('invalidPort'));
     const key = scheme + host + ':' + port;
-    check(!endpoints.has(key), '相同的代理已存在。');
+    check(!endpoints.has(key), t('duplicateProxy'));
     endpoints.add(key);
     ids.add(id);
     names.add(name);
@@ -43,40 +46,43 @@ export function normalize(input) {
   const rules = input.rules.map(r => {
     const kind = r.kind ?? (typeof r.subdomains === 'boolean' ? r.subdomains ? 'suffix' : 'exact' : null);
     const enabled = r.enabled === undefined ? true : r.enabled;
-    check(typeof enabled === 'boolean' && ids.has(r.target), '请选择有效的目标和启用状态。');
+    check(typeof enabled === 'boolean' && ids.has(r.target), t('invalidTarget'));
     let host = r.host.trim();
     if (kind === 'regex') {
-      check(++regexCount <= 50, '最多支持 50 条域名正则。');
+      check(++regexCount <= 50, t('maxRegex'));
       validateRegex(host);
     } else if (kind === 'wildcard') {
       host = host.toLowerCase();
       check(/^[a-z0-9.*?-]{1,253}$/.test(host) && /[*?]/.test(host) && !host.includes('..')
-        && (host.match(/\*/g) || []).length <= 2, '请输入含 * 或 ? 的域名通配符，最多两个 *。');
+        && (host.match(/\*/g) || []).length <= 2, t('invalidGlob'));
     } else {
-      check(kind === 'exact' || kind === 'suffix', '匹配方式无效。');
+      check(kind === 'exact' || kind === 'suffix', t('invalidKind'));
       host = domain(host);
     }
     const key = kind + ':' + host;
-    check(!seen.has(key), '相同规则已存在。');
+    check(!seen.has(key), t('duplicateRule'));
     seen.add(key);
     return {host, kind, enabled, target:r.target};
   });
-  check(ids.has(input.fallback), '未匹配时的目标无效。');
+  check(ids.has(input.fallback), t('badFallback'));
   const ignored = input.ignored ?? [];
-  check(Array.isArray(ignored) && ignored.length <= 500, '忽略列表最多 500 项。');
+  check(Array.isArray(ignored) && ignored.length <= 500, t('ignoreLimit'));
   const preferred = profiles.some(p => p.id === input.preferred) ? input.preferred : profiles[0]?.id ?? '';
-  return {profiles, rules, fallback:input.fallback, ignored:[...new Set(ignored.map(domain))], preferred};
+  const {timeoutSeconds = DEFAULT_TIMEOUT} = input;
+  check(Number.isInteger(timeoutSeconds) && timeoutSeconds >= 0 && timeoutSeconds <= MAX_TIMEOUT,
+    t('invalidTimeout',MAX_TIMEOUT));
+  return {profiles, rules, fallback:input.fallback, ignored:[...new Set(ignored.map(domain))], preferred, timeoutSeconds};
 }
 
 // PAC runs on Chrome's network path. Keep patterns small and reject expensive
 // constructs even if supplied in an imported file. No user text becomes code.
 function validateRegex(pattern) {
-  check(/^[\x20-\x7e]{1,160}$/.test(pattern), '正则限 1–160 个 ASCII 字符。');
-  try { new RegExp(pattern, 'i'); } catch { throw new Error('正则表达式语法错误。'); }
-  check(!/\\[1-9k]|\(\?(?!:)|\)[*+?{]/.test(pattern), '不支持反向引用、断言或重复组。');
+  check(/^[\x20-\x7e]{1,160}$/.test(pattern), t('regexLength'));
+  try { new RegExp(pattern, 'i'); } catch { throw new Error(t('badRegex')); }
+  check(!/\\[1-9k]|\(\?(?!:)|\)[*+?{]/.test(pattern), t('regexGroups'));
   const simple = pattern.replace(/\\.|\[[^\]]*\]|\(\?:/g, '_');
   check((simple.match(/[+*?{]/g) || []).length <= 2 && (simple.match(/\|/g) || []).length <= 8
-    && !/\{(?!\d{1,2}(?:,\d{0,2})?\})/.test(simple), '请简化正则，最多两个量词，显式次数最大 99。');
+    && !/\{(?!\d{1,2}(?:,\d{0,2})?\})/.test(simple), t('regexLimit'));
 }
 
 function patternFor(rule) {
@@ -100,11 +106,11 @@ export function matchRule(cfg, name) {
 }
 
 export function addHosts(input, hosts, target, kind = 'suffix') {
-  check(kind === 'suffix' || kind === 'exact', '请选择域名匹配范围。');
+  check(kind === 'suffix' || kind === 'exact', t('invalidScope'));
   const cfg = normalize(input);
-  check(cfg.profiles.some(p => p.id === target), '请先添加并选择一个本机代理。');
+  check(cfg.profiles.some(p => p.id === target), t('selectProxy'));
   const names = new Set(hosts.map(domain));
-  check(names.size > 0, '请选择要添加的域名。');
+  check(names.size > 0, t('selectHosts'));
   cfg.rules = [
     ...Array.from(names, host => ({kind, host, target, enabled:true})),
     ...cfg.rules.filter(r => r.kind !== kind || !names.has(r.host))
@@ -117,7 +123,7 @@ function makePAC(cfg, temps) {
   function route(id) {
     if (id === 'direct') return 'DIRECT';
     const p = cfg.profiles.find(profile => profile.id === id);
-    check(p, '临时代理目标不存在。');
+    check(p, t('missingTemp'));
     return schemes[p.scheme] + ' ' + address(p);
   }
   // Keep a byte-identical PAC for existing v1 profiles. This also preserves
@@ -137,9 +143,9 @@ function makePAC(cfg, temps) {
   const table = cfg.rules.filter(r=>r.enabled).map(r => [
     patternFor(r) || r.host, r.kind === 'suffix' ? 1 : r.kind === 'exact' ? 0 : 2, route(r.target)
   ]);
-  const temporary = temps.map(t => {
-    check(Number.isSafeInteger(t.until), '临时规则到期时间无效。');
-    return [domain(t.host), t.until, route(t.target), t.kind === 'suffix'];
+  const temporary = temps.map(temp => {
+    check(Number.isSafeInteger(temp.until), t('invalidExpiry'));
+    return [domain(temp.host), temp.until, route(temp.target), temp.kind === 'suffix'];
   });
   // Keep existing 2.0 PAC readback byte-identical when there are no temporaries.
   const temporaryMatch = temporary.length
@@ -169,7 +175,7 @@ export function proxyConfig(input, mode, temps = []) {
     return {mode: 'pac_script', pacScript: {mandatory: true, data: makePAC(cfg,temps)}};
   }
   const p = cfg.profiles.find(p => p.id === mode);
-  check(p, '请先切换至其他模式，再删除当前模式。');
+  check(p, t('activeProfile'));
   return {mode: 'fixed_servers', rules: {singleProxy: {
     scheme: p.scheme, host: p.host, port: p.port
   }}};

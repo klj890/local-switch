@@ -1,7 +1,11 @@
+import { t, initLanguage } from './i18n.js';
+import { messages } from './popup-messages.js';
 import { $, element, request, observe, status } from './common.js';
 import { description, matchRule, matchesHost, targetName } from './model.js';
 import { suggestHosts } from './domain.js';
 import { grants, siteHost } from './diagnostics.js';
+
+await initLanguage(messages);
 
 let renderId = 0;
 let state, tab, busy = false, pending = false;
@@ -29,16 +33,16 @@ function addProxy(hosts,temporary=false) {
     const exact = $('confirmKind').value === 'exact';
     $('mainDomainRow').hidden = exact || !canShorten;
     selected = !exact && $('mainDomain').checked ? roots : hosts;
-    $('confirmTitle').textContent = selected.length === 1 ? '确认加入代理' : '确认加入代理（'+selected.length+' 个域名）';
+    $('confirmTitle').textContent = selected.length === 1 ? t('confirmAdd') : t('confirmMany',selected.length);
     $('confirmHosts').replaceChildren(...selected.map(name=>element('li',name)));
   }
-  $('confirmTarget').textContent = '目标代理 · '+$('proxy').selectedOptions[0].text;
+  $('confirmTarget').textContent = t('target',$('proxy').selectedOptions[0].text);
   $('confirmKind').value = 'suffix';
   $('mainDomain').checked = true;
   $('mainDomain').onchange = $('confirmKind').onchange = preview;
   preview();
   $('confirmHint').textContent = state.active === 'auto'
-    ? '规则将置顶并刷新当前页面。' : '规则将置顶，切换到自动模式并刷新当前页面。';
+    ? t('addHint') : t('switchHint');
   $('applyAdd').onclick = () => {
     if (busy || !dialog.open) return;
     const kind = $('confirmKind').value;
@@ -58,7 +62,7 @@ function button(title,text,fn) {
 function render() {
   const {cfg,active,blocked,temps} = state;
   const global = cfg.profiles.some(p=>p.id===active);
-  $('status').textContent = global ? '全局 · '+status(state) : status(state);
+  $('status').textContent = global ? t('global')+' · '+status(state) : status(state);
   $('status').classList.toggle('live', !['off','unknown'].includes(active));
   $('release').hidden = active === 'off' && !blocked;
   $('modes').disabled = Boolean(blocked);
@@ -71,22 +75,24 @@ function render() {
   $('proxy').replaceChildren(...cfg.profiles.map(p=>new Option(p.name+' · '+description(p),p.id)));
   $('proxy').value = global ? active : cfg.preferred;
   $('proxy').disabled = Boolean(blocked);
-  $('summary').textContent = active === 'auto' ? cfg.rules.filter(r=>r.enabled).length+' 条规则 · 默认'+targetName(cfg,cfg.fallback)
-    : global ? '所有可代理的请求使用所选代理' : active === 'direct' ? '直接连接，不使用代理' : '选择模式后生效';
+  $('summary').textContent = active === 'auto' ? t('ruleCount',cfg.rules.filter(r=>r.enabled).length,targetName(cfg,cfg.fallback))
+    : global ? t('globalHint') : active === 'direct' ? t('directHint') : t('pickMode');
   $('current').hidden = !host();
   $('host').textContent = host();
   const temporary = temps.find(t=>t.until > Date.now() && matchesHost(t,host()));
   const i = matchRule(cfg,host());
   const rule = cfg.rules[i];
-  $('matched').textContent = active !== 'auto' ? '当前 · '+status(state)
-    : temporary ? '临时规则 · '+temporary.host+' → '+targetName(cfg,temporary.target)
-    : (rule ? '第 '+(i+1)+' 条 · '+rule.host : '默认规则')+' → '+targetName(cfg,rule?.target ?? cfg.fallback);
+  $('matched').textContent = active !== 'auto' ? t('current',status(state))
+    : temporary ? t('tempRule',temporary.host)+' → '+targetName(cfg,temporary.target)
+    : (rule ? t('match',i+1,rule.host) : t('fallback'))+' → '+targetName(cfg,rule?.target ?? cfg.fallback);
   $('add').disabled = $('temp').disabled = disabled();
   $('temporary').replaceChildren();
-  for (const t of temps) {
+  for (const entry of temps) {
     const row = element('div',null,'flex');
-    row.append(element('span',t.host+(t.kind==='suffix'?' 及其子域名':'')+' · 剩余 '+Math.max(1,Math.ceil((t.until-Date.now())/60000))+' 分钟'),
-      button('取消临时代理 '+t.host,'取消',()=>update('cancelTemp',{host:t.host})));
+    const label=entry.kind==='suffix' ? t('includesSub',entry.host) : entry.host;
+    const minutes=Math.max(1,Math.ceil((entry.until-Date.now())/60000));
+    row.append(element('span',t('remaining',label,minutes)),
+      button(t('removeTemp',entry.host),t('cancel'),()=>update('cancelTemp',{host:entry.host})));
     $('temporary').append(row);
   }
   $('undo').hidden = !state.canUndo;
@@ -97,21 +103,24 @@ function selection() {
   $('all').checked = count === total;
   $('all').indeterminate = count>0 && count<total;
   $('batch').disabled = $('temporaryBatch').disabled = disabled() || !count;
-  $('batch').textContent = '将选中域名加入代理并刷新（'+count+'）';
+  $('batch').textContent = t('batch',count);
 }
 async function diagnostics() {
   if (!state) return;
   const generation = ++renderId;
-  const {enabled,rows} = await request('diagnostics',{tabId:tab?.id});
+  const {enabled,rows,timeoutSeconds} = await request('diagnostics',{tabId:tab?.id});
   if (generation !== renderId) return;
   $('monitor').checked = enabled;
-  $('heading').textContent = rows.length ? rows.length+' 个域名加载失败' : '失败请求';
+  const waiting = rows.filter(row=>row.waiting).length;
+  const errors = rows.filter(row=>row.count).length;
+  $('heading').textContent = waiting && errors ? t('mixed',errors,waiting)
+    : waiting ? t('pending',waiting) : errors ? t('failed',errors) : t('failures');
   $('heading').classList.toggle('warn',Boolean(rows.length));
-  $('hint').textContent = !enabled ? '授权读取 HTTP 和 HTTPS 网站的请求后启用。失败记录仅留在本机会话，关闭监控将撤销授权。'
-    : rows.length ? '展开查看脱敏 URL。建议先检查代理连接错误。' : '尚未捕获失败请求。刚开启时，请刷新当前页面。';
+  const idle = timeoutSeconds ? t('timed',timeoutSeconds) : t('errorsOnly');
+  $('hint').textContent = !enabled ? t('monitorHint') : waiting ? t('slowHint',timeoutSeconds)
+    : errors ? t('errorsHint') : idle;
   $('bulk').hidden = !rows.length;
   $('autoNote').hidden = !(host() || rows.length) || !target();
-  $('autoNote').textContent = '默认使用主域名及其子域名，确认时可调整。';
   const root = $('failures');
   const previous = new Map([...root.querySelectorAll('input')].map(n=>[n.value,n.checked]));
   const opened = new Set([...root.querySelectorAll('details[open]')].map(n=>n.dataset.host));
@@ -121,21 +130,24 @@ async function diagnostics() {
     const box = element('input');
     box.type = 'checkbox';
     box.value = row.host;
-    box.setAttribute('aria-label','选择 '+row.host);
+    box.setAttribute('aria-label',t('select',row.host));
     box.checked = previous.get(row.host) ?? !row.items[0].proxyError;
     box.onchange = selection;
     const details = element('details');
     details.dataset.host = row.host;
     details.open = opened.has(row.host);
     const head = element('summary');
-    head.append(element('strong',row.host),element('small',row.items[0].reason+' · '+row.count+' 次'));
+    const summary = [];
+    if (row.count) summary.push(t('errorCount',t(row.items[0].code),row.count));
+    if (row.waiting) summary.push(t('waitingCount',row.waiting));
+    head.append(element('strong',row.host),element('small',summary.join(' · ')));
     details.append(head);
-    for (const item of row.items) details.append(element('p',item.url+' · '+item.code));
+    for (const item of row.items) details.append(element('p',item.url+' · '+(item.code==='waiting' ? t('waiting') : item.code)));
     const actions = element('div',null,'flex actions-error');
-    actions.append(button('复制 '+row.host,'复制域名',()=>copy(row.host)),
-      button('忽略 '+row.host,'忽略',()=>update('ignore',{host:row.host})));
+    actions.append(button(t('copyHost',row.host),t('copy'),()=>copy(row.host)),
+      button(t('ignoreHost',row.host),t('ignore'),()=>update('ignore',{host:row.host})));
     details.append(actions);
-    const add = button('加入代理并刷新 '+row.host,'＋',()=>addProxy([row.host]));
+    const add = button(t('addHost',row.host),'＋',()=>addProxy([row.host]));
     add.classList.add('add-one');
     add.disabled = disabled();
     wrap.append(box,details,add);
@@ -165,7 +177,7 @@ async function update(type='read',details={}) {
 }
 async function copy(name) {
   try { await navigator.clipboard.writeText(name); }
-  catch { $('notice').textContent = '请手动复制域名。'; }
+  catch { $('notice').textContent = t('copyFailed'); }
 }
 $('modes').onchange = e=>update('switch',{...pageRef(),mode:e.target.value==='global'?target():e.target.value});
 $('proxy').onchange = ()=>update('prefer',{...pageRef(),target:target()});
@@ -185,18 +197,18 @@ $('monitor').onchange = async () => {
   const want = $('monitor').checked;
   $('monitor').disabled = true;
   try {
-    if (want && !await chrome.permissions.request(grants)) throw new Error('未授权监控，仍可手动添加规则。');
+    if (want && !await chrome.permissions.request(grants)) throw new Error(t('refused'));
     const result = await request('monitor',{enabled:want});
-    if (want && !result.enabled) throw new Error('授权不完整，请检查扩展的网站访问权限。');
+    if (want && !result.enabled) throw new Error(t('partial'));
     if (!want && !await chrome.permissions.remove(grants)) {
-      throw new Error('已停止监控。请在扩展详情中核对网站访问权限。');
+      throw new Error(t('stopped'));
     }
     $('notice').textContent='';
   } catch(e) { $('notice').textContent=e.message; }
   finally { $('monitor').disabled=false; await diagnostics(); }
 };
 chrome.storage.session.onChanged.addListener(changes=>{
-  if (changes['failures:'+tab?.id]) diagnostics();
+  if (changes['failures:'+tab?.id] || changes['slow:'+tab?.id]) diagnostics();
 });
 observe(()=>update());
 update();

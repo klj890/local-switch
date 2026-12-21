@@ -22,7 +22,17 @@ const proxy = http.createServer((req,res)=>{
   res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'});
   res.end('window.recovered=(window.recovered||0)+1;');
 });
+let slowResponse;
 const site = http.createServer((req,res)=>{
+  if (req.url.startsWith('/delay.js')) {
+    slowResponse = res;
+    return;
+  }
+  if (req.url==='/slow-demo') {
+    res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});
+    res.end('<script src="http://waiting.test:'+site.address().port+'/delay.js?token=hidden"></script>');
+    return;
+  }
   if(req.url==='/demo') loads++;
   res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});
   res.end(req.url==='/demo' ? '<script src="http://cdn.test:'+port+'/script.js?token=private"></script><script src="http://api.test:'+port+'/v1/app.js"></script>' : 'home');
@@ -57,6 +67,7 @@ async function main() {
   try {
     ctx.setDefaultTimeout(5000);
     const worker=ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+    await worker.evaluate(()=>chrome.storage.local.set({language:'zh'}));
     const root=new URL('.',worker.url()).href;
     const origin='http://page.test:'+site.address().port;
     const page=await ctx.newPage();
@@ -189,6 +200,42 @@ async function main() {
     assert.equal(saved.config.data.rules[0].kind,'suffix');
     await checkRoute('api.example.com',true);
     console.log('PASS root domain preview, opt-out, exact, saved rule and sibling routing');
+    const settings=await ctx.newPage();
+    await settings.goto(root+'options.html');
+    const delay=settings.locator('#timeoutSeconds');
+    await settings.waitForFunction(()=>document.querySelector('#timeoutSeconds')?.value==='5');
+    await delay.fill('1');
+    await settings.click('#saveTimeout');
+    await settings.locator('#timeoutStatus').filter({hasText:'已保存'}).waitFor();
+    await settings.reload();
+    await settings.waitForFunction(()=>document.querySelector('#timeoutSeconds')?.value==='1');
+    await settings.close();
+    await page.bringToFront();
+    await page.goto('http://timeout.test:'+site.address().port+'/slow-demo',{waitUntil:'commit'});
+    await popup.reload();
+    await popup.locator('#heading').filter({hasText:'1 个域名等待响应'}).waitFor();
+    assert.equal(await badge(),'1');
+    assert.doesNotMatch(JSON.stringify(await session()),/token=hidden/);
+    assert.equal(slowResponse.headersSent,false);
+    if(process.env.TIMEOUT_PREVIEW) await popup.screenshot({path:'timeout.png'});
+    slowResponse.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store',
+      'X-Content-Type-Options':'nosniff','Access-Control-Allow-Origin':'*'});
+    assert.ok(!slowResponse.destroyed && slowResponse.socket.writable);
+    slowResponse.write('/*'+ 'x'.repeat(16384)+'*/\n');
+    await popup.locator('#failures .failure').waitFor({state:'detached'});
+    assert.equal(slowResponse.writableEnded,false);
+    assert.equal(await page.evaluate(()=>document.readyState),'loading');
+    assert.equal(await badge(),'');
+    slowResponse.end('window.loaded=true;');
+    await page.waitForFunction(()=>window.loaded===true);
+    await page.reload({waitUntil:'commit'});
+    await popup.locator('#heading').filter({hasText:'1 个域名等待响应'}).waitFor();
+    await popup.getByRole('button',{name:'加入代理并刷新 waiting.test'}).click();
+    await expectDialog(['waiting.test']);
+    await popup.click('#applyAdd');
+    await page.waitForFunction(()=>window.recovered===1);
+    assert.equal(await badge(),'');
+    console.log('PASS saved 1s timeout, pre-error badge, removal on headers, and proxy recovery without browser timeout');
     await popup.click('#monitor');
     await popup.waitForFunction(()=>!document.querySelector('#monitor').disabled);
     assert.equal(await popup.isChecked('#monitor'),false);

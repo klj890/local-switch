@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
+    "test:languages": "node tests/languages.cjs",
     "test:browser": "node tests/browser.cjs",
     "test:loading": "node tests/loading.cjs",
     "test:diagnostics": "GRANTED_FIXTURE=1 node tests/diagnostics.cjs"

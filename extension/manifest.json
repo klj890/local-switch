@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "LocalSwitch · 本机代理切换",
-  "version": "2.0.3",
+  "name": "__MSG_extName__",
+  "version": "2.1.0",
   "minimum_chrome_version": "106",
-  "description": "在直连、自动分流和全局本机代理之间切换。可选本地诊断失败请求并一键添加域名规则。",
+  "description": "__MSG_extDescription__",
   "permissions": [
     "proxy",
     "storage",
@@ -17,7 +17,7 @@
     "128": "icons/128.png"
   },
   "action": {
-    "default_title": "LocalSwitch · 切换代理",
+    "default_title": "__MSG_extTitle__",
     "default_popup": "popup.html"
   },
   "options_page": "options.html",
@@ -34,5 +34,6 @@
   "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
-  ]
+  ],
+  "default_locale": "en"
 }

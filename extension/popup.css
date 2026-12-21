@@ -51,3 +51,10 @@ footer { padding:6px 16px; min-height:40px }
 
 #confirmAdd #mainDomainRow { display:flex; align-items:center; gap:7px; margin:0 0 12px; cursor:pointer }
 #confirmAdd #mainDomainRow[hidden] { display:none }
+.popup button { white-space:normal; overflow-wrap:anywhere }
+.popup .mode { white-space:nowrap }
+.popup #proxyRow label, .popup .checkbox { flex:none }
+.popup #proxy { min-width:0 }
+.popup #release, .popup #copy { flex:none; max-width:46% }
+.popup #heading { overflow-wrap:anywhere }
+.popup #manage, .popup #undo { font-size:12px }

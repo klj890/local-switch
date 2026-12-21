@@ -1,89 +1,113 @@
 <!doctype html>
-<html lang="zh-CN" translate="no">
+<html data-translating lang="zh-CN" translate="no">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LocalSwitch · 代理设置</title>
+<title data-i18n="opt_page_title">LocalSwitch · 代理设置</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="options.css">
 <script type="module" src="options.js"></script>
 <body class="options" spellcheck="false" autocorrect="off">
 <header><div class="wrap">
 <img src="icons/32.png" width="30" height="30" alt=""><h1>LocalSwitch</h1>
-<span id="status" role="status">正在读取配置…</span>
-<button id="release" type="button" hidden>释放控制权</button>
+<span id="status" role="status" data-i18n="opt_loading">正在读取配置…</span>
+<button id="release" type="button" hidden data-i18n="opt_release">释放控制权</button>
 </div></header>
 <main class="wrap">
-<div class="intro"><h2>代理设置</h2>
-<p>在工具栏的 LocalSwitch 弹窗中切换模式。修改正在使用的配置会立即生效。</p></div>
+<div class="intro">
+<div class="intro-heading">
+<h2 data-i18n="opt_heading">代理设置</h2>
+<div class="language-picker">
+<label for="language" data-i18n="opt_language">语言</label>
+<select id="language" disabled>
+<option value="auto" data-i18n="opt_language_auto">跟随浏览器</option>
+<option value="zh" lang="zh-CN">简体中文</option>
+<option value="en" lang="en">English</option>
+<option value="ja" lang="ja">日本語</option>
+<option value="ko" lang="ko">한국어</option>
+</select>
+</div>
+</div>
+<p data-i18n="opt_intro">在工具栏的 LocalSwitch 弹窗中切换模式。修改正在使用的配置会立即生效。</p></div>
 <p id="notice" role="alert"></p>
 <section aria-labelledby="profilesTitle">
-<div class="section-title"><h3 id="profilesTitle">情景模式</h3><button class="primary" id="addProfile" type="button" disabled>＋ 添加模式</button></div>
+<div class="section-title"><h3 id="profilesTitle" data-i18n="opt_profiles">情景模式</h3><button class="primary" id="addProfile" type="button" disabled data-i18n="opt_profile_add">＋ 添加模式</button></div>
 <div id="profiles"></div>
 </section>
 <section aria-labelledby="rulesTitle">
-<div class="section-title"><h3 id="rulesTitle">自动切换</h3><button id="addRule" type="button" disabled>＋ 添加规则</button></div>
-<p>按列表顺序检查已启用的规则，第一条命中的规则生效。</p>
+<div class="section-title"><h3 id="rulesTitle" data-i18n="opt_auto">自动切换</h3><button id="addRule" type="button" disabled data-i18n="opt_rule_add">＋ 添加规则</button></div>
+<p data-i18n="opt_rule_order">按列表顺序检查已启用的规则，第一条命中的规则生效。</p>
 <div class="rule-search">
-<label for="ruleSearch">搜索规则</label>
-<input id="ruleSearch" type="search" placeholder="域名、规则类型或目标" disabled>
+<label for="ruleSearch" data-i18n="opt_search">搜索规则</label>
+<input id="ruleSearch" type="search" placeholder="域名、规则类型或目标" data-i18n-placeholder="opt_search_example" disabled>
 </div>
 <ol id="rules"></ol>
-<div class="fallback"><label for="fallback">未匹配时使用</label><select id="fallback" disabled></select></div>
+<div class="fallback"><label for="fallback" data-i18n="opt_fallback">未匹配时使用</label><select id="fallback" disabled></select></div>
 <div class="url-tester">
-<label for="testUrl">测试 URL 或域名</label>
+<label for="testUrl" data-i18n="opt_tester">测试 URL 或域名</label>
 <div class="url-input">
 <input id="testUrl" type="text" inputmode="url" maxlength="2048" autocomplete="off" autocapitalize="off" placeholder="https://example.com/page" disabled>
-<button id="testRule" type="button" disabled>测试匹配</button>
+<button id="testRule" type="button" disabled data-i18n="opt_test_action">测试匹配</button>
 </div>
 <p id="testResult" role="status"></p>
 </div>
 </section>
+<section aria-labelledby="timeoutTitle">
+<h3 id="timeoutTitle" data-i18n="opt_timeout_title">超时提醒</h3>
+<p id="timeoutHelp" data-i18n="opt_timeout_help">在弹窗中开启监控后，超过设定时间仍未收到响应头的请求会显示在列表和角标中，可直接加入代理。提醒不会中断请求。</p>
+<div class="timeout-row">
+<label for="timeoutSeconds" data-i18n="opt_timeout_label">等待时间（秒）</label>
+<input id="timeoutSeconds" type="number" min="0" max="25" step="1" required disabled aria-describedby="timeoutHelp timeoutRange">
+<button id="saveTimeout" type="button" disabled data-i18n="opt_timeout_save">保存时间</button>
+</div>
+<small id="timeoutRange" data-i18n="opt_timeout_range">默认 5 秒。可设 1–25 秒，填 0 只显示已失败的请求。</small>
+<p id="timeoutStatus" role="status"></p>
+</section>
 <section aria-labelledby="ignoredTitle">
-<div class="section-title"><h3 id="ignoredTitle">忽略的域名</h3></div>
-<p>忽略列表中的域名不计入网络错误统计。</p>
+<div class="section-title"><h3 id="ignoredTitle" data-i18n="opt_ignored_title">忽略的域名</h3></div>
+<p data-i18n="opt_ignored_help">忽略列表中的域名不计入网络错误统计。</p>
 <ul id="ignored"></ul>
 </section>
 <section aria-labelledby="backupTitle">
-<div class="section-title"><h3 id="backupTitle">配置备份</h3></div>
-<p>导入 JSON 文件会替换当前本机配置。可先导出备份。</p>
+<div class="section-title"><h3 id="backupTitle" data-i18n="opt_backup_title">配置备份</h3></div>
+<p data-i18n="opt_backup_help">导入 JSON 文件会替换当前本机配置。可先导出备份。</p>
 <div class="backup-actions">
-<button id="exportConfig" type="button" disabled>导出 JSON</button>
-<button id="importConfig" type="button" disabled>导入 JSON</button>
-<input id="importFile" type="file" accept=".json,application/json" aria-label="选择 JSON 配置文件" hidden>
+<button id="exportConfig" type="button" disabled data-i18n="opt_export">导出 JSON</button>
+<button id="importConfig" type="button" disabled data-i18n="opt_import">导入 JSON</button>
+<input id="importFile" type="file" accept=".json,application/json" aria-label="选择 JSON 配置文件" data-i18n-aria-label="opt_import_file" hidden>
 </div>
 <p id="backupNotice" role="status"></p>
 </section>
 <aside>
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5L12 2Z"/><path d="m8.5 11.5 2.5 2.5 5-5"/></svg>
-<div><strong>仅在本机保存</strong><p>扩展在本机匹配域名。网址测试只在本机计算规则。所选本机代理可继续转发浏览流量。释放控制权后，Chrome 将恢复原有设置。</p></div>
-<button class="text danger" id="erase" type="button">清除配置</button>
+<div><strong data-i18n="opt_local_title">仅在本机保存</strong><p data-i18n="opt_local_help">扩展在本机匹配域名。网址测试只在本机计算规则。所选本机代理可继续转发浏览流量。释放控制权后，Chrome 将恢复原有设置。</p></div>
+<button class="text danger" id="erase" type="button" data-i18n="opt_erase">清除配置</button>
 </aside>
 </main>
 <dialog id="editor" aria-labelledby="editorTitle">
 <form id="form" autocomplete="off" spellcheck="false" autocorrect="off">
 <h3 id="editorTitle"></h3>
 <fieldset id="profileFields">
-<label>模式名称<input id="name" required maxlength="32" placeholder="例如 工作代理" spellcheck="false" autocomplete="off" autocorrect="off"></label>
-<label>协议<select id="scheme"><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option><option value="socks4">SOCKS4</option></select></label>
+<label><span data-i18n="opt_profile_name">模式名称</span><input id="name" required maxlength="32" placeholder="例如 工作代理" data-i18n-placeholder="opt_profile_example" spellcheck="false" autocomplete="off" autocorrect="off"></label>
+<label><span data-i18n="opt_scheme">协议</span><select id="scheme"><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option><option value="socks4">SOCKS4</option></select></label>
 <div class="pair">
-<label>本机地址<select id="host"><option>127.0.0.1</option><option>::1</option></select></label>
-<label>端口<input id="port" type="number" required min="1" max="65535" placeholder="7890" autocomplete="off"></label>
-</div><p>请先启动可信的本机代理服务，再从工具栏启用此模式。</p>
+<label><span data-i18n="opt_host">本机地址</span><select id="host"><option>127.0.0.1</option><option>::1</option></select></label>
+<label><span data-i18n="opt_port">端口</span><input id="port" type="number" required min="1" max="65535" placeholder="7890" autocomplete="off"></label>
+</div><p data-i18n="opt_profile_help">请先启动可信的本机代理服务，再从工具栏启用此模式。</p>
 </fieldset>
 <fieldset id="ruleFields">
-<label>匹配方式<select id="kind">
-<option value="suffix" selected>域名及其子域名</option>
-<option value="exact">仅此域名</option>
-<option value="wildcard">通配符</option>
-<option value="regex">正则表达式</option>
+<label><span data-i18n="opt_kind">匹配方式</span><select id="kind">
+<option value="suffix" selected data-i18n="opt_kind_suffix">域名及其子域名</option>
+<option value="exact" data-i18n="opt_kind_exact">仅此域名</option>
+<option value="wildcard" data-i18n="opt_kind_wildcard">通配符</option>
+<option value="regex" data-i18n="opt_kind_regex">正则表达式</option>
 </select></label>
-<label><span id="domainLabel">域名</span><input id="domain" required maxlength="254" placeholder="example.com" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-describedby="patternHint"></label>
+<label><span id="domainLabel" data-i18n="opt_field_domain">域名</span><input id="domain" required maxlength="254" placeholder="example.com" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-describedby="patternHint"></label>
 <p id="patternHint"></p>
-<label>连接方式<select id="target"></select></label>
-<label class="checkbox rule-enabled"><input id="enabled" type="checkbox" checked>启用规则</label>
+<label><span data-i18n="opt_target">连接方式</span><select id="target"></select></label>
+<label class="checkbox rule-enabled"><input id="enabled" type="checkbox" checked><span data-i18n="opt_enable_rule">启用规则</span></label>
 </fieldset>
 <p id="error" role="alert"></p>
-<div class="actions"><button type="button" id="cancel">取消</button><button type="submit" class="primary">保存</button></div>
+<div class="actions"><button type="button" id="cancel" data-i18n="opt_cancel">取消</button><button type="submit" class="primary" data-i18n="opt_save">保存</button></div>
 </form>
 </dialog>
 </body>

@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "LocalSwitch · 本机代理切换"
+  },
+  "extTitle": {
+    "message": "LocalSwitch · 切换代理"
+  },
+  "extDescription": {
+    "message": "在直连、自动分流和全局本机代理之间切换。可选本地诊断慢请求和失败请求，并快速添加域名规则。"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "LocalSwitch · Local Proxy Switcher"
+  },
+  "extTitle": {
+    "message": "LocalSwitch · Switch proxy"
+  },
+  "extDescription": {
+    "message": "Switch between direct, automatic and global proxy modes. Detect slow or failed requests locally and add domain rules."
+  }
+}

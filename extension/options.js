@@ -1,13 +1,30 @@
 import { $, element, request, observe, status } from './common.js';
 import { description, matchRule, normalize, targetName } from './model.js';
+import { t, initLanguage, setLanguage } from './i18n.js';
+import { messages } from './options-messages.js';
+
+const language = await initLanguage(messages);
+$('language').value = language;
+$('language').disabled = false;
+$('language').onchange = async event => {
+  const select = event.target;
+  select.disabled = true;
+  try {
+    await setLanguage(select.value);
+  } catch {
+    select.value = language;
+    $('notice').textContent = t('opt_language_error');
+  } finally {
+    select.disabled = false;
+  }
+};
 
 const kinds = {
-  suffix: {label: '域名及其子域名', field: '域名', example: 'example.com', hint: '匹配 example.com 及任意层级的子域名。'},
-  exact: {label: '仅此域名', field: '域名', example: 'example.com', hint: '只匹配 example.com。'},
-  wildcard: {label: '通配符', field: '域名模式', example: '*.example.com', hint: '* 匹配任意数量的字符，? 匹配一个字符。'},
+  suffix: {label: 'opt_kind_suffix', field: 'opt_field_domain', example: 'example.com', hint: 'opt_hint_suffix'},
+  exact: {label: 'opt_kind_exact', field: 'opt_field_domain', example: 'example.com', hint: 'opt_hint_exact'},
+  wildcard: {label: 'opt_kind_wildcard', field: 'opt_field_wildcard', example: '*.example.com', hint: 'opt_hint_wildcard'},
   regex: {
-    label: '正则表达式', field: '域名正则', example: '^api\\d+\\.example\\.com$',
-    hint: '仅匹配域名，限 160 个 ASCII 字符、两个量词，不支持反向引用、断言或重复组。',
+    label: 'opt_kind_regex', field: 'opt_field_regex', example: '^api\\d+\\.example\\.com$', hint: 'opt_hint_regex',
   },
 };
 const maxImportSize = 1024 * 1024;
@@ -25,22 +42,22 @@ function button(label, action, title = label) {
   return node;
 }
 function targets(select, selected) {
-  select.replaceChildren(new Option('直接连接', 'direct'));
+  select.replaceChildren(new Option(targetName(state.cfg, 'direct'), 'direct'));
   for (const p of state.cfg.profiles) select.add(new Option(p.name, p.id));
   select.value = selected;
 }
 function renderProfiles(cfg, active) {
   const rows = $('profiles');
   rows.replaceChildren();
-  if (!cfg.profiles.length) rows.append(element('p', '还没有情景模式。添加本机代理的协议、地址和端口即可开始。', 'empty'));
+  if (!cfg.profiles.length) rows.append(element('p', t('opt_empty_profiles'), 'empty'));
   cfg.profiles.forEach((p, i) => {
     const row = element('div', null, 'item');
     const info = element('div');
     info.append(element('strong', p.name), element('small', description(p)));
     row.append(info);
-    if (active === p.id) row.append(element('small', '使用中', 'active'));
-    row.append(button('编辑', () => openEditor('profiles', i), '编辑 ' + p.name),
-      button('删除', () => remove('profiles', i), '删除 ' + p.name));
+    if (active === p.id) row.append(element('small', t('opt_active'), 'active'));
+    row.append(button(t('opt_edit'), () => openEditor('profiles', i), t('opt_edit_item', p.name)),
+      button(t('opt_delete'), () => remove('profiles', i), t('opt_delete_item', p.name)));
     rows.append(row);
   });
 }
@@ -50,9 +67,9 @@ function renderRules() {
   const query = $('ruleSearch').value.trim().toLowerCase();
   rows.replaceChildren();
   cfg.rules.forEach((r, i) => {
-    const kind = kinds[r.kind].label;
+    const kind = t(kinds[r.kind].label);
     const target = targetName(cfg, r.target);
-    const enabledText = r.enabled ? '已启用' : '已停用';
+    const enabledText = t(r.enabled ? 'opt_enabled' : 'opt_disabled');
     if (query && ![r.host, r.kind, kind, target, enabledText].some(value => value.toLowerCase().includes(query))) return;
     const row = element('li', null, 'item');
     const info = element('div');
@@ -61,37 +78,37 @@ function renderRules() {
     const enabled = element('input');
     enabled.type = 'checkbox';
     enabled.checked = r.enabled;
-    enabled.setAttribute('aria-label', '启用 ' + r.host);
+    enabled.setAttribute('aria-label', t('opt_enable_item', r.host));
     enabled.onchange = () => {
       if (busy) enabled.checked = r.enabled;
       else save(({rules}) => { rules[i].enabled = enabled.checked; });
     };
     toggle.append(enabled, enabledText);
     const actions = element('span', null, 'rule-buttons');
-    const up = button('↑', () => move(i, -1), '上移 ' + r.host);
-    const down = button('↓', () => move(i, 1), '下移 ' + r.host);
+    const up = button('↑', () => move(i, -1), t('opt_move_up', r.host));
+    const down = button('↓', () => move(i, 1), t('opt_move_down', r.host));
     up.disabled = i === 0;
     down.disabled = i === cfg.rules.length - 1;
     actions.append(up, down,
-      button('编辑', () => openEditor('rules', i), '编辑 ' + r.host),
-      button('删除', () => remove('rules', i), '删除 ' + r.host));
+      button(t('opt_edit'), () => openEditor('rules', i), t('opt_edit_item', r.host)),
+      button(t('opt_delete'), () => remove('rules', i), t('opt_delete_item', r.host)));
     row.append(info, element('span', target, 'target'), toggle, actions);
     rows.append(row);
   });
   if (!rows.children.length) {
-    const message = cfg.rules.length ? '没有符合搜索条件的规则。' : '尚无规则。自动切换将使用下方的默认目标。';
+    const message = t(cfg.rules.length ? 'opt_no_results' : 'opt_empty_rules');
     rows.append(element('li', message, 'empty'));
   }
 }
 function renderIgnored(ignored) {
   const rows = $('ignored');
   rows.replaceChildren();
-  if (!ignored.length) rows.append(element('li', '尚无忽略的域名。', 'empty'));
+  if (!ignored.length) rows.append(element('li', t('opt_empty_ignored'), 'empty'));
   ignored.forEach((host, i) => {
     const row = element('li', null, 'item');
     const info = element('div');
     info.append(element('strong', host));
-    row.append(info, button('移除', () => save(cfg => cfg.ignored.splice(i, 1)), '移除 ' + host));
+    row.append(info, button(t('opt_remove'), () => save(cfg => cfg.ignored.splice(i, 1)), t('opt_remove_item', host)));
     rows.append(row);
   });
 }
@@ -100,8 +117,13 @@ function render() {
   $('status').textContent = status(state);
   $('status').classList.toggle('live', !['off', 'unknown'].includes(active));
   $('release').hidden = active === 'off' && !state.blocked;
-  for (const id of ['addProfile', 'addRule', 'ruleSearch', 'fallback', 'testUrl', 'testRule', 'exportConfig', 'importConfig', 'erase']) {
+  for (const id of ['addProfile', 'addRule', 'ruleSearch', 'fallback', 'testUrl', 'testRule', 'exportConfig', 'importConfig', 'erase', 'timeoutSeconds', 'saveTimeout']) {
     $(id).disabled = false;
+  }
+  if ($('timeoutSeconds').defaultValue !== String(cfg.timeoutSeconds)) {
+    $('timeoutSeconds').defaultValue = $('timeoutSeconds').value = String(cfg.timeoutSeconds);
+    $('timeoutSeconds').setCustomValidity('');
+    $('timeoutStatus').textContent = '';
   }
   renderProfiles(cfg, active);
   renderRules();
@@ -166,10 +188,10 @@ function remove(key, i) {
   const {cfg} = state;
   const entry = cfg[key][i];
   if (key === 'profiles' && (cfg.fallback === entry.id || cfg.rules.some(r => r.target === entry.id))) {
-    $('notice').textContent = '此模式仍用于自动切换，请先修改相关规则或默认目标。';
+    $('notice').textContent = t('opt_profile_in_use');
     return;
   }
-  if (confirm('删除“' + (entry.name ?? entry.host) + '”？')) {
+  if (confirm(t('opt_confirm_delete', entry.name ?? entry.host))) {
     save(next => {
       next[key].splice(i, 1);
       if (key === 'profiles' && next.preferred === entry.id) next.preferred = '';
@@ -179,9 +201,9 @@ function remove(key, i) {
 function updatePatternHint() {
   const kind = $('kind').value;
   const {field, example, hint} = kinds[kind];
-  $('domainLabel').textContent = field;
+  $('domainLabel').textContent = t(field);
   $('domain').placeholder = example;
-  $('patternHint').textContent = hint;
+  $('patternHint').textContent = t(hint);
 }
 function openEditor(key, index) {
   if (!state || busy) return;
@@ -189,8 +211,11 @@ function openEditor(key, index) {
   const record = state.cfg[key][index];
   edit = {key, index, record};
   $('form').reset();
+  for (const id of ['name', 'port', 'domain']) $(id).setCustomValidity('');
   $('error').textContent = '';
-  $('editorTitle').textContent = (record ? '编辑' : '添加') + (profile ? '情景模式' : '分流规则');
+  $('editorTitle').textContent = t(profile
+    ? record ? 'opt_editor_edit_profile' : 'opt_editor_add_profile'
+    : record ? 'opt_editor_edit_rule' : 'opt_editor_add_rule');
   $('profileFields').hidden = $('profileFields').disabled = !profile;
   $('ruleFields').hidden = $('ruleFields').disabled = profile;
   if (profile && record) {
@@ -212,8 +237,8 @@ function renderTestResult() {
   const target = targetName(cfg, rule?.target ?? cfg.fallback);
   $('testResult').classList.remove('invalid');
   $('testResult').textContent = rule
-    ? testedHost + ' 命中第 ' + (index + 1) + ' 条规则「' + rule.host + '」，连接目标为' + target + '。'
-    : testedHost + ' 未命中规则，使用默认目标' + target + '。';
+    ? t('opt_test_hit', testedHost, index + 1, rule.host, target)
+    : t('opt_test_miss', testedHost, target);
 }
 function testUrl() {
   const value = $('testUrl').value.trim();
@@ -225,7 +250,7 @@ function testUrl() {
     testedHost = url.hostname;
   } catch {
     $('testResult').classList.add('invalid');
-    $('testResult').textContent = '请输入有效的 HTTP、HTTPS 网址或域名。';
+    $('testResult').textContent = t('opt_test_invalid');
     return;
   }
   renderTestResult();
@@ -241,32 +266,38 @@ function exportConfig() {
   link.download = 'localswitch-config.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  reportBackup('已导出配置。');
+  reportBackup(t('opt_export_success'));
 }
 async function importConfig(file) {
   if (!file) return;
   const revision = state.revision;
   try {
-    if (file.size > maxImportSize) throw new Error('JSON 配置文件不能超过 1 MiB。');
+    if (file.size > maxImportSize) throw new Error(t('opt_import_size'));
     let parsed;
     try {
       parsed = JSON.parse(await file.text());
     } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
-      throw new Error('无法解析 JSON 配置文件。');
+      throw new Error(t(error instanceof SyntaxError ? 'opt_import_parse' : 'opt_import_read'));
     }
     const data = normalize(parsed);
     // Returning from the file picker can start a focus-driven refresh.
     if (activeRead) await activeRead.catch(() => {});
-    if (revision !== state.revision) throw new Error('当前配置已更新，请重新导入。');
-    if (busy) throw new Error('配置正在更新，请稍后重新导入。');
+    if (revision !== state.revision) throw new Error(t('opt_import_revision'));
+    if (busy) throw new Error(t('opt_import_busy'));
     reportBackup('');
-    if (!confirm('用此 JSON 文件替换当前本机配置（' + data.profiles.length + ' 个模式、' + data.rules.length + ' 条规则）？')) return;
-    if (await run('save', {data, revision})) reportBackup('已导入配置。');
+    if (!confirm(t('opt_import_confirm', data.profiles.length, data.rules.length))) return;
+    if (await run('save', {data, revision})) reportBackup(t('opt_import_success'));
     else reportBackup($('notice').textContent, true);
   } catch (error) {
-    reportBackup(error instanceof TypeError ? 'JSON 配置结构无效。' : error.message, true);
+    reportBackup(error instanceof TypeError ? t('opt_import_invalid') : error.message, true);
   }
+}
+for (const [id, key] of Object.entries({
+  name: 'opt_valid_name', port: 'opt_valid_port', domain: 'opt_valid_domain', timeoutSeconds: 'opt_valid_timeout',
+})) {
+  const input = $(id);
+  input.addEventListener('invalid', () => input.setCustomValidity(t(key)));
+  input.addEventListener('input', () => input.setCustomValidity(''));
 }
 $('form').onsubmit = event => {
   event.preventDefault();
@@ -295,6 +326,17 @@ $('fallback').onchange = event => {
   if (busy) event.target.value = state.cfg.fallback;
   else save(cfg => { cfg.fallback = event.target.value; });
 };
+$('timeoutSeconds').oninput = () => { $('timeoutStatus').textContent = ''; };
+$('timeoutSeconds').onkeydown = event => {
+  if (event.key === 'Enter') $('saveTimeout').click();
+};
+$('saveTimeout').onclick = async () => {
+  if (!$('timeoutSeconds').reportValidity()) return;
+  const seconds = $('timeoutSeconds').valueAsNumber;
+  if (await save(cfg => { cfg.timeoutSeconds = seconds; })) {
+    $('timeoutStatus').textContent = seconds ? t('opt_timeout_seconds', seconds) : t('opt_timeout_off');
+  }
+};
 $('exportConfig').onclick = exportConfig;
 $('importConfig').onclick = () => $('importFile').click();
 $('importFile').onchange = event => {
@@ -304,7 +346,7 @@ $('importFile').onchange = event => {
 };
 $('release').onclick = () => run('release');
 $('erase').onclick = () => {
-  if (confirm('释放代理控制权并永久删除所有本机配置？')) run('release', {erase: true});
+  if (confirm(t('opt_confirm_erase'))) run('release', {erase: true});
 };
 observe(() => run('read'));
 run('read');

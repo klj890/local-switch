@@ -1,6 +1,7 @@
+import { t, useLanguage } from './i18n.js';
 import { emptyConfig, normalize, proxyConfig, activeMode, addHosts, domain, TEMP_PREFIX } from './model.js';
 import { grants, siteHost } from './diagnostics.js';
-import { configure, forgetIgnored, installMonitor, pendingSubmission, snapshot } from './monitor.js';
+import { configure, updatePreferences, installMonitor, pendingSubmission, snapshot } from './monitor.js';
 
 const settings = chrome.proxy.settings;
 const storage = chrome.storage.local;
@@ -20,8 +21,8 @@ function call(method, details) {
 const inspect = () => call('get',{incognito:false});
 function read(cfg, temps, setting) {
   const level = setting.levelOfControl;
-  const blocked = level === 'not_controllable' ? 'Chrome 策略限制了代理设置。'
-    : level === 'controlled_by_other_extensions' ? '其他扩展正在控制代理。' : '';
+  const blocked = level === 'not_controllable' ? t('policy')
+    : level === 'controlled_by_other_extensions' ? t('otherExtension') : '';
   return {active:activeMode(cfg,setting,temps), blocked};
 }
 async function apply(cfg, mode, temps = []) {
@@ -29,7 +30,7 @@ async function apply(cfg, mode, temps = []) {
   if (value) await call('set', {scope, value});
   else await call('clear', {scope});
   const result = read(cfg, temps, await inspect());
-  if (result.active !== mode) throw new Error(result.blocked || 'Chrome 未应用预期的代理设置，请刷新确认。');
+  if (result.active !== mode) throw new Error(result.blocked || t('notApplied'));
   return result;
 }
 async function load() {
@@ -69,7 +70,7 @@ async function commit(old,cfg,mode,temps,record,undo) {
         if (actual.blocked || old.active === 'unknown') await apply(old.cfg,'off');
         else if (actual.active !== old.active) await apply(old.cfg,old.active,old.temps);
       }
-    } catch { throw new Error('代理设置未能恢复，请释放控制权后重新选择模式。'); }
+    } catch { throw new Error(t('recovery')); }
     throw error;
   }
 }
@@ -79,19 +80,19 @@ async function refreshPage(msg, old, result) {
     result.active !== old.active && !['off','unknown'].includes(result.active);
   if (!requested && !switching) return;
   if (!Number.isInteger(msg.tabId) || msg.tabId < 0 || !siteHost(msg.pageUrl)) {
-    if (requested) result.warning = '规则已生效，无法确认当前页面，请手动刷新。';
+    if (requested) result.warning = t('manualReload');
     return;
   }
   try {
     const tab = await chrome.tabs.get(msg.tabId);
     const destination = tab.pendingUrl || tab.url;
     if (!tab.active || destination !== msg.pageUrl) {
-      if (requested) result.warning = '规则已生效，页面已切换，未自动刷新。';
+      if (requested) result.warning = t('pageChanged');
       return;
     }
     if (!requested && tab.status !== 'loading' && !tab.pendingUrl) return;
     if (pendingSubmission(msg.tabId)) {
-      result.warning = '正在提交表单，已保留当前请求，请稍后手动刷新。';
+      result.warning = t('submission');
       return;
     }
     if (tab.pendingUrl && tab.pendingUrl !== tab.url) {
@@ -104,11 +105,12 @@ async function refreshPage(msg, old, result) {
       await chrome.tabs.reload(msg.tabId,{bypassCache:true});
     }
   } catch {
-    result.warning = '代理设置已生效，无法自动刷新，请手动刷新页面。';
+    result.warning = t('reloadFailed');
   }
 }
 
 async function handle(msg) {
+  useLanguage(msg.uiLanguage ?? 'zh');
   if (msg.type === 'diagnostics') return snapshot(msg.tabId);
   if (msg.type === 'monitor') return {enabled:await configure(msg.enabled === true)};
   if (msg.type === 'release') {
@@ -116,19 +118,19 @@ async function handle(msg) {
     await session.remove(['temporary','undo']);
     if (msg.erase === true) {
       await configure(false);
-      await storage.remove('config');
+      await storage.remove(['config','language']);
       if (await chrome.permissions.contains(grants)) await chrome.permissions.remove(grants);
     }
     return load();
   }
   const old = await load();
   if (msg.type === 'read') return old;
-  if (msg.revision !== old.revision) throw new Error('配置已在其他页面更新，请刷新后再试。');
+  if (msg.revision !== old.revision) throw new Error(t('staleConfig'));
   if (old.blocked) throw new Error(old.blocked);
   let {cfg,active:mode,temps} = old;
   let undo = null;
   let persist = true;
-  if (mode === 'unknown' && msg.type !== 'switch') throw new Error('请先重新选择连接模式。');
+  if (mode === 'unknown' && msg.type !== 'switch') throw new Error(t('reselect'));
   switch (msg.type) {
     case 'switch':
       mode = msg.mode;
@@ -147,12 +149,12 @@ async function handle(msg) {
       break;
     case 'quick': {
       const hosts = [...new Set(msg.hosts.map(domain))];
-      if (!hosts.length || !cfg.profiles.some(p=>p.id===msg.target)) throw new Error('请先添加本机代理。');
+      if (!hosts.length || !cfg.profiles.some(p=>p.id===msg.target)) throw new Error(t('addFirst'));
       temps = temps.filter(t=>!hosts.includes(t.host));
       if (msg.temporary) {
         const until = Date.now()+30*60*1000;
         temps = [...hosts.map(host=>({host,kind:'suffix',target:msg.target,until})),...temps];
-        if (temps.length>100) throw new Error('临时规则最多 100 条。');
+        if (temps.length>100) throw new Error(t('tempLimit'));
         persist = false;
       } else {
         cfg = addHosts(cfg,hosts,msg.target,msg.kind);
@@ -167,19 +169,21 @@ async function handle(msg) {
       break;
     case 'undo': {
       const saved = (await session.get('undo')).undo;
-      if (!old.canUndo || !saved) throw new Error('已没有可撤销的更改。');
+      if (!old.canUndo || !saved) throw new Error(t('noUndo'));
       cfg = normalize({...cfg,rules:saved.rules});
       temps = saved.temps.filter(t=>t.until>Date.now());
       mode = saved.mode;
       persist = saved.persist;
       break;
     }
-    default: throw new Error('无效操作。');
+    default: throw new Error(t('invalidAction'));
   }
   const record = persist ? {revision:crypto.randomUUID(),data:cfg} : null;
   if (undo) undo.revision = record?.revision ?? old.revision;
   await commit(old,cfg,mode,temps,record,undo);
-  if (cfg.ignored.length) await forgetIgnored(cfg.ignored);
+  if (cfg.timeoutSeconds !== old.cfg.timeoutSeconds || JSON.stringify(cfg.ignored) !== JSON.stringify(old.cfg.ignored)) {
+    await updatePreferences(cfg);
+  }
   const result = await load();
   await refreshPage(msg,old,result);
   return result;

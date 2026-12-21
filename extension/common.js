@@ -1,3 +1,4 @@
+import { t, language } from './i18n.js';
 import {targetName} from './model.js';
 export const $ = id => document.getElementById(id);
 export function element(tag, text, className) {
@@ -7,11 +8,11 @@ export function element(tag, text, className) {
   return node;
 }
 export function status({active, cfg, blocked}) {
-  return blocked || ({off: '未接管 Chrome', unknown: '设置已变化，请重新选择', auto: '自动切换'})[active]
+  return blocked || ({off: t('off'), unknown: t('unknown'), auto: t('autoName')})[active]
     || targetName(cfg, active);
 }
 export async function request(type, details = {}) {
-  const result = await chrome.runtime.sendMessage({type, ...details});
+  const result = await chrome.runtime.sendMessage({type, ...details, uiLanguage:language()});
   if (result.error) throw new Error(result.error);
   return result.data;
 }

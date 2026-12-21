@@ -14,9 +14,22 @@
 .options #patternHint { margin-top: 6px }
 .options dialog .rule-enabled { display: flex }
 .options aside button { margin-left: auto }
-@media (max-width: 590px) {
+.options #timeoutHelp { margin-top: 8px }
+.options .timeout-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0 8px }
+.options #timeoutSeconds { width: 86px }
+.options #timeoutStatus { margin-top: 6px; color: var(--accent) }
+.options .intro-heading, .options .language-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.options .intro-heading { justify-content: space-between; margin-bottom: 6px }
+.options .intro-heading h2 { margin-bottom: 0 }
+.options .language-picker select { max-width: 100% }
+.options .section-title { flex-wrap: wrap }
+.options button { white-space: normal }
+@media (max-width: 710px) {
   .options #rules .item { grid-template-columns: minmax(0, 1fr) auto; gap: 8px }
   .options #rules .target { grid-column: 1 }
   .options #rules .rule-buttons { grid-column: 1 / -1; justify-content: flex-end }
   .options #rules .checkbox { grid-column: 2; grid-row: 1 / 3 }
+}
+@media (max-width: 380px) {
+  .options .url-input { grid-template-columns: minmax(0, 1fr) }
 }

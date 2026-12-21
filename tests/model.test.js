@@ -112,3 +112,11 @@ test('adding again promotes the suffix rule and preserves a separate manual exac
   assert.deepEqual(addHosts(next,['example.test'],id),next);
   assert.equal(pac(next)('','files.example.test'),'PROXY 127.0.0.1:7890');
 });
+test('old backups get a 5-second warning by default and the control accepts 0 for off',()=>{
+  assert.equal(normalize(cfg).timeoutSeconds,5);
+  for (const timeoutSeconds of [0,1,10,25]) {
+    assert.equal(normalize({...cfg,timeoutSeconds}).timeoutSeconds,timeoutSeconds);
+    assert.deepEqual(proxyConfig({...cfg,timeoutSeconds},'auto'),proxyConfig(cfg,'auto'));
+  }
+  for (const timeoutSeconds of [-1,1.5,26,'5',null]) assert.throws(()=>normalize({...cfg,timeoutSeconds}));
+});
