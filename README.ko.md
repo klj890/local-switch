@@ -1,6 +1,6 @@
 # LocalSwitch 2.1.1 · 로컬 프록시 전환
 
-[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)　·　[♡ 프로젝트 후원](#sponsor)
 
 로컬 프록시를 전환하고, 도메인별로 연결을 분기하고, 실패한 요청을 진단하는 Chrome Manifest V3 확장 프로그램입니다. Chrome 106 이상이 필요합니다. 확장 프로그램은 별도 빌드나 실행 의존성 설치 없이 사용할 수 있습니다.
 
@@ -61,6 +61,14 @@
 - `npm run test:languages` 브라우저 언어 감지, 4개 언어 간 전환, 설정 저장 및 프록시 상태를 확인합니다.
 - `npm run test:diagnostics`는 임시 복사본에 권한을 미리 부여해 시간 초과 알림과 실패한 요청 관련 동작을 검증합니다. Chrome의 권한 확인 대화 상자는 테스트 범위에 포함되지 않습니다. `npm run test:loading`은 문서나 하위 리소스를 로딩하는 동안 프록시를 전환했을 때 재시도하는 동작을 검증합니다.
 - `node scripts/build-suffixes.mjs`는 `public_suffix_list.dat`를 바탕으로 `extension/public-suffixes.js`를 오프라인에서 생성합니다. 내장 목록에는 MPL 2.0이 적용됩니다. [내장 목록 라이선스](extension/MPL-2.0.txt)
+
+<a id="sponsor"></a>
+
+## 프로젝트 후원
+
+LocalSwitch가 도움이 되었다면 개발과 유지 보수를 후원해 주세요. 후원은 선택 사항이며 모든 기능을 무료로 사용할 수 있습니다.
+
+**[PayPal로 후원하기 ↗](https://paypal.me/klj890)**
 
 ## 라이선스
 

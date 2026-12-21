@@ -1,6 +1,6 @@
 # LocalSwitch 2.1.1 · ローカルプロキシの切り替え
 
-[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)　·　[♡ 開発を支援する](#sponsor)
 
 ローカルプロキシの切り替え、ドメイン別の振り分け、リクエスト失敗の診断ができる Chrome 拡張機能です。Manifest V3 を採用し、Chrome 106 以降で動作します。ビルドや実行時の依存パッケージは不要です。
 
@@ -61,6 +61,14 @@
 - `npm run test:languages` ブラウザーの言語の検出、4 言語の切り替え、設定の保存、プロキシ状態を確認します。
 - `npm run test:diagnostics` は一時コピーに権限を事前付与して、タイムアウト通知と失敗時の操作をテストします。Chrome の権限ダイアログは対象外です。 `npm run test:loading` はページやリソースの読み込み中にプロキシを切り替えた際の再試行を確認します。
 - `node scripts/build-suffixes.mjs` で `public_suffix_list.dat` から `extension/public-suffixes.js` をオフラインで生成できます。同梱リストには MPL 2.0 が適用されます。 [同梱リストのライセンス](extension/MPL-2.0.txt)
+
+<a id="sponsor"></a>
+
+## 開発を支援する
+
+LocalSwitch がお役に立ちましたら、開発とメンテナンスへのご支援をご検討ください。支援は任意で、すべての機能を無料でご利用いただけます。
+
+**[PayPal で支援する ↗](https://paypal.me/klj890)**
 
 ## ライセンス
 
