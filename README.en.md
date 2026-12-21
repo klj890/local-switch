@@ -1,6 +1,6 @@
 # LocalSwitch 2.1.1 · Local proxy switching
 
-[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)　·　[♡ Sponsor LocalSwitch](#sponsor)
 
 A Chrome Manifest V3 extension for switching local proxies, routing by domain, and diagnosing failed requests. Requires Chrome 106 or later. The extension runs directly from its source files and needs no build or runtime dependencies.
 
@@ -61,6 +61,14 @@ Required permissions are `proxy`, `storage`, and `activeTab`. Monitor optionally
 - `npm run test:languages` checks browser-language detection, all four languages, saved settings and proxy status.
 - Run `npm run test:diagnostics` for timeout alerts and failed-request actions with pregranted permissions in a temporary copy. This does not exercise Chrome's native permission prompt. Run `npm run test:loading` to check retries while the main document or a subresource is loading.
 - Run `node scripts/build-suffixes.mjs` to regenerate `extension/public-suffixes.js` offline from `public_suffix_list.dat`. The bundled list uses MPL 2.0. [License for the bundled list](extension/MPL-2.0.txt)
+
+<a id="sponsor"></a>
+
+## Sponsor LocalSwitch
+
+If LocalSwitch helps you, consider supporting its development and maintenance. Sponsorship is optional. All features are free to use.
+
+**[Sponsor via PayPal ↗](https://paypal.me/klj890)**
 
 ## License
 

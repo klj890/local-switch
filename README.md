@@ -1,6 +1,6 @@
 # LocalSwitch 2.1.1 · 本机代理切换
 
-[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)　·　[♡ 赞助项目](#sponsor)
 
 原生 Chrome Manifest V3 扩展。独立实现 SwitchyOmega 风格的代理切换、域名规则与失败请求诊断，不引入其代码或统计服务。Chrome 106 及以上版本可用。扩展无需编译或安装运行依赖。
 
@@ -78,6 +78,14 @@
 - 执行 `npm run test:loading`，在临时副本中仅预授权本机解析的 HTTP .test 域名，验证主文档挂起、子资源挂起和加载中切换全局代理。检查目标地址和代理收到的主页面请求次数。
 
 参考 [Chrome webRequest](https://developer.chrome.com/docs/extensions/reference/api/webRequest)、[可选权限](https://developer.chrome.com/docs/extensions/reference/api/permissions)、[Chromium 代理说明](https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md)、[MV3 商店要求](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements)。
+
+<a id="sponsor"></a>
+
+## 赞助项目
+
+如果 LocalSwitch 对你有帮助，欢迎支持后续开发与维护。赞助完全自愿，所有功能均可免费使用。
+
+**[通过 PayPal 赞助 ↗](https://paypal.me/klj890)**
 
 ## 许可
 
