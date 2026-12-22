@@ -1,7 +1,7 @@
 import { t, useLanguage } from './i18n.js';
 import { emptyConfig, normalize, proxyConfig, activeMode, addHosts, domain, TEMP_PREFIX } from './model.js';
 import { grants, siteHost } from './diagnostics.js';
-import { configure, updatePreferences, installMonitor, pendingSubmission, snapshot } from './monitor.js';
+import { configure, updatePreferences, installMonitor, pendingSubmission, snapshot, setElements, recordElement } from './monitor.js';
 
 const settings = chrome.proxy.settings;
 const storage = chrome.storage.local;
@@ -75,7 +75,7 @@ async function commit(old,cfg,mode,temps,record,undo) {
   }
 }
 async function refreshPage(msg, old, result) {
-  const requested = msg.type === 'quick' && msg.reload;
+  const requested = msg.reload === true;
   const switching = (msg.type === 'switch' || msg.type === 'prefer') &&
     result.active !== old.active && !['off','unknown'].includes(result.active);
   if (!requested && !switching) return;
@@ -112,16 +112,22 @@ async function refreshPage(msg, old, result) {
 async function handle(msg) {
   useLanguage(msg.uiLanguage ?? 'zh');
   if (msg.type === 'diagnostics') return snapshot(msg.tabId);
+  if (msg.type === 'elements') return {enabled:await setElements(msg.enabled === true)};
   if (msg.type === 'monitor') return {enabled:await configure(msg.enabled === true)};
   if (msg.type === 'release') {
     await apply(emptyConfig(),'off');
     await session.remove(['temporary','undo']);
     if (msg.erase === true) {
       await configure(false);
+      if (await chrome.permissions.contains({permissions:['scripting']})) {
+        await chrome.permissions.remove({permissions:['scripting']});
+      }
       await storage.remove(['config','language']);
       if (await chrome.permissions.contains(grants)) await chrome.permissions.remove(grants);
     }
-    return load();
+    const released = await load();
+    await updatePreferences(released.cfg, released.temps);
+    return released;
   }
   const old = await load();
   if (msg.type === 'read') return old;
@@ -149,10 +155,13 @@ async function handle(msg) {
       break;
     case 'quick': {
       const hosts = [...new Set(msg.hosts.map(domain))];
-      if (!hosts.length || !cfg.profiles.some(p=>p.id===msg.target)) throw new Error(t('addFirst'));
+      const hasProfile = cfg.profiles.some(p=>p.id===msg.target);
+      if (!hosts.length || (!hasProfile && (msg.temporary || msg.target !== 'direct'))) throw new Error(t('addFirst'));
       temps = temps.filter(t=>!hosts.includes(t.host));
       if (msg.temporary) {
-        const until = Date.now()+30*60*1000;
+        const minutes = msg.minutes === undefined ? 30 : msg.minutes;
+        if (![5,30,60].includes(minutes)) throw new Error(t('invalidTempDuration'));
+        const until = Date.now()+minutes*60*1000;
         temps = [...hosts.map(host=>({host,kind:'suffix',target:msg.target,until})),...temps];
         if (temps.length>100) throw new Error(t('tempLimit'));
         persist = false;
@@ -161,6 +170,16 @@ async function handle(msg) {
       }
       mode = 'auto';
       undo = {rules:old.cfg.rules,temps:old.temps,mode:old.active,persist};
+      break;
+    }
+    case 'promoteTemp': {
+      const host = domain(msg.host);
+      const selected = temps.find(entry=>entry.host===host);
+      if (!selected) throw new Error(t('noTemporary'));
+      cfg = addHosts(cfg,[host],selected.target,selected.kind ?? 'suffix');
+      temps = temps.filter(entry=>entry.host!==host);
+      mode = 'auto';
+      undo = {rules:old.cfg.rules,temps:old.temps,mode:old.active,persist:true};
       break;
     }
     case 'cancelTemp':
@@ -181,8 +200,9 @@ async function handle(msg) {
   const record = persist ? {revision:crypto.randomUUID(),data:cfg} : null;
   if (undo) undo.revision = record?.revision ?? old.revision;
   await commit(old,cfg,mode,temps,record,undo);
-  if (cfg.timeoutSeconds !== old.cfg.timeoutSeconds || JSON.stringify(cfg.ignored) !== JSON.stringify(old.cfg.ignored)) {
-    await updatePreferences(cfg);
+  // Refresh all badges only after the proxy and storage transaction succeeds.
+  if (['save','quick','promoteTemp','ignore','undo','cancelTemp'].includes(msg.type)) {
+    await updatePreferences(cfg,temps);
   }
   const result = await load();
   await refreshPage(msg,old,result);
@@ -193,7 +213,12 @@ if (chrome.permissions) installMonitor();
 let queue = load().catch(()=>{});
 chrome.runtime.onStartup?.addListener(()=>{ queue = queue.then(load).catch(()=>{}); });
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || !ownPages.includes(sender.url)) return false;
+  if (sender.id !== chrome.runtime.id) return false;
+  if (message?.type==='elementFailure') {
+    recordElement(message,sender);
+    return false;
+  }
+  if (!ownPages.includes(sender.url)) return false;
   queue = queue.then(()=>handle(message)).then(
     data=>reply({data}),error=>reply({error:error.message})
   ).catch(()=>{}); // The popup may have closed.

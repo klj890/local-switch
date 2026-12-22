@@ -9,20 +9,24 @@
 .mode:has(:checked) { background:var(--accent); color:var(--on-accent) }
 #proxyRow { margin:8px 0 4px }
 #proxy { flex:1; max-width:260px; padding:6px 8px }
+#tempOptions { margin:2px 0 4px; color:var(--muted); font-size:12px }
+#tempOptions select { padding:4px 8px }
+#disableRule { width:100%; margin-top:3px }
+#temporary .flex { align-items:flex-start }
 .block { border-top:1px solid var(--line); margin-top:8px; padding:6px 0 3px }
 #host, .failure strong, #temporary span { overflow-wrap:anywhere; min-width:0 }
 #host { font-size:15px }
 .actions-site { margin-top:6px }
 .actions-site > button { flex:1; padding:7px }
 #add { background:var(--pale); border-color:var(--pale) }
-#failures { overflow:auto; max-height:148px }
+#failures { overflow:auto; max-height:190px }
 .failure { padding:6px 0; border-bottom:1px solid var(--line) }
 .failure input { margin:2px 0 auto }
 .failure details { flex:1; min-width:0 }
 .failure summary { cursor:pointer }
 .failure summary small { margin-left:14px }
 .failure .text { padding:3px }
-.failure .add-one { font-size:17px; padding:1px 6px }
+.failure .add-one { font-size:13px; padding:5px 9px; color:var(--accent); background:var(--pale); flex:none }
 .failure p { overflow-wrap:anywhere; user-select:text; font-size:12px; padding:5px 0 }
 .actions-error { justify-content:flex-start }
 #heading.warn { color:var(--error) }
@@ -58,3 +62,9 @@ footer { padding:6px 16px; min-height:40px }
 .popup #release, .popup #copy { flex:none; max-width:46% }
 .popup #heading { overflow-wrap:anywhere }
 .popup #manage, .popup #undo { font-size:12px }
+
+#elementOptions { margin:3px 0 8px; font-size:12px; color:var(--muted) }
+#elementOptions summary { cursor:pointer; color:var(--accent) }
+#elementOptions label { margin-top:8px; color:var(--ink) }
+#bulk .flex { flex-wrap:wrap; row-gap:0 }
+.failure summary small { overflow-wrap:anywhere }

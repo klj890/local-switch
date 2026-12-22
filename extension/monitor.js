@@ -1,16 +1,28 @@
+import { elementGrant, elementInfo, enableElements } from './elements.js';
 import { t } from './i18n.js';
-import {grants, aggregate, failureOf, requestInfo, combineRows} from './diagnostics.js';
-import {DEFAULT_TIMEOUT} from './model.js';
+import {grants, aggregate, failureOf, responseFailure, requestInfo, combineRows} from './diagnostics.js';
+import {DEFAULT_TIMEOUT, matchRule, matchesHost, normalize} from './model.js';
 
 const prefix = 'failures:';
 const slowPrefix = 'slow:';
 const pending = new Map();
 let enabled = false;
+let elements = false;
 let listening = false;
 let timeoutSeconds = DEFAULT_TIMEOUT;
 let ignored = new Set();
+let rules = [];
+let temporary = [];
+
+// A fallback destination has no explicit rule. Keep suggesting those hosts.
+function covered(host) {
+  return ignored.has(host) ||
+    temporary.some(entry=>entry.until>Date.now() && matchesHost(entry,host)) ||
+    matchRule({rules},host) !== -1;
+}
 let timer;
 let queue = Promise.resolve();
+const writes = new Map();
 const filter = {urls:grants.origins};
 const session = chrome.storage.session;
 const local = chrome.storage.local;
@@ -26,6 +38,8 @@ async function badge(tabId, count) {
   } catch { /* Chrome already removed the tab. */ }
 }
 async function failuresFor(tabId) {
+  const queued = writes.get(tabId);
+  if (queued) return queued.rows;
   const key = prefix+tabId;
   return (await session.get(key))[key] ?? [];
 }
@@ -42,7 +56,7 @@ function overdue(tabId) {
   }
   return slow;
 }
-async function publish(tabId, rows) {
+async function writeNow(tabId, rows) {
   const slow = overdue(tabId);
   const set = {}, remove = [];
   for (const [key,value] of [[prefix+tabId,rows],[slowPrefix+tabId,slow]]) {
@@ -53,19 +67,46 @@ async function publish(tabId, rows) {
   if (remove.length) await session.remove(remove);
   await badge(tabId,combineRows(rows,slow).length);
 }
+function publish(tabId, rows) {
+  const previous = writes.get(tabId);
+  if (previous) clearTimeout(previous.timer);
+  const entry = {rows,timer:undefined};
+  entry.timer = setTimeout(()=>{ serial(()=>flush(tabId)); },40);
+  writes.set(tabId,entry);
+}
+async function flush(tabId) {
+  const entry = writes.get(tabId);
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  writes.delete(tabId);
+  await writeNow(tabId,entry.rows);
+}
+async function flushAll() {
+  for (const tabId of [...writes.keys()]) await flush(tabId);
+}
 function diagnosticKeys(record) {
   return Object.keys(record).filter(k=>k.startsWith(prefix)||k.startsWith(slowPrefix));
 }
-async function clearAll() {
+function cancelWrites() {
+  const tabs = new Set(writes.keys());
+  for (const entry of writes.values()) clearTimeout(entry.timer);
+  writes.clear();
+  return tabs;
+}
+async function clearAll(extraTabs = []) {
+  const pendingTabs = cancelWrites();
   const keys = diagnosticKeys(await session.get(null));
   await session.remove(keys);
-  const tabs = new Set(keys.map(k=>Number(k.split(':')[1])));
+  const tabs = new Set([...extraTabs,...pendingTabs,...keys.map(k=>Number(k.split(':')[1]))]);
   for (const id of tabs) await badge(id,0);
 }
 async function reset(tabId) {
   if (tabId < 0) return;
   for (const [id,request] of pending) if (request.tabId === tabId) pending.delete(id);
-  if (enabled) await publish(tabId,[]);
+  if (enabled) {
+    publish(tabId,[]);
+    await flush(tabId);
+  }
 }
 export function pendingSubmission(tabId) {
   for (const item of pending.values()) {
@@ -88,7 +129,7 @@ async function checkDeadlines(changed = new Set()) {
   for (const item of pending.values()) {
     const eligible = item.info && timeoutSeconds && !ignored.has(item.info.host);
     const remaining = item.since + timeoutSeconds*1000 - now;
-    const slow = Boolean(eligible && remaining <= 0);
+    const slow = Boolean(eligible && remaining <= 0 && !covered(item.info.host));
     if (item.slow !== slow) {
       item.slow = slow;
       changed.add(item.tabId);
@@ -97,7 +138,7 @@ async function checkDeadlines(changed = new Set()) {
   }
   if (Number.isFinite(next)) schedule(next);
   for (const tabId of changed) {
-    const rows = (await failuresFor(tabId)).filter(row=>!ignored.has(row.host));
+    const rows = (await failuresFor(tabId)).filter(row=>!covered(row.host));
     await publish(tabId,rows);
   }
 }
@@ -114,27 +155,75 @@ function start({type,requestId,tabId,method,url}) {
     if (info && !ignored.has(info.host)) schedule(since+timeoutSeconds*1000-Date.now());
   });
 }
-function headers({requestId}) {
+function headers(details) {
+  const {requestId} = details;
+  const httpError = responseFailure(details);
   serial(async()=>{
     const item = pending.get(requestId);
     if (!item) return;
     item.info = null;
+    item.httpError = httpError;
     if (item.slow) {
       item.slow = false;
       await publish(item.tabId,await failuresFor(item.tabId));
     }
   });
 }
+async function changeElements(want) {
+  await flushAll();
+  elements = await enableElements(want);
+  if (!elements && enabled) {
+    for (const [key,rows] of Object.entries(await session.get(null))) {
+      if (!key.startsWith(prefix)) continue;
+      const kept = [];
+      for (const row of rows) {
+        const items = row.items.filter(i=>i.code !== 'elementError');
+        if (items.length) kept.push({...row,items,count:row.count-(row.items.length-items.length)});
+      }
+      await publish(Number(key.slice(prefix.length)),kept);
+    }
+  }
+  await flushAll();
+  return elements;
+}
+export function setElements(want) {
+  return serial(async()=>{
+    if (want && !enabled) return false;
+    return changeElements(want);
+  });
+}
+
+export function recordElement(message,sender) {
+  const item=elementInfo(message,sender);
+  if (!item) return;
+  const tabId=sender.tab.id;
+  serial(async()=>{
+    if (!enabled || !elements || covered(item.host)) return;
+    const rows=await failuresFor(tabId);
+    if (rows.some(row=>row.items.some(i=>i.url===item.url && i.resourceType===item.resourceType))) return;
+    const active=await chrome.tabs.sendMessage(tabId,{type:'elementDocument'},
+      {documentId:sender.documentId}).catch(()=>false);
+    if (active && enabled && elements) await publish(tabId,aggregate(rows,item));
+  });
+}
+
 async function finish(requestId,failure) {
   const item = pending.get(requestId);
   if (!item) return;
   pending.delete(requestId);
-  const record = failure && !ignored.has(failure.host);
+  failure = item.httpError ?? failure;
+  const record = failure && !covered(failure.host);
   if (!enabled || (!item.slow && !record)) return;
   const rows = await failuresFor(item.tabId);
   await publish(item.tabId,record ? aggregate(rows,failure) : rows);
 }
-function done({requestId}) { serial(()=>finish(requestId)); }
+function done(details) {
+  const {requestId,tabId} = details;
+  const failure = responseFailure(details);
+  serial(()=>{
+    if (pending.get(requestId)?.tabId === tabId) return finish(requestId,failure);
+  });
+}
 function error(details) {
   const {requestId,tabId} = details;
   const failure = failureOf(details);
@@ -164,53 +253,80 @@ function detach() {
   timer = undefined;
   pending.clear();
 }
-function preferences(cfg) {
+function preferences(cfg, temps = []) {
+  rules = cfg?.rules ?? [];
+  temporary = temps;
   timeoutSeconds = cfg?.timeoutSeconds ?? DEFAULT_TIMEOUT;
   ignored = new Set(cfg?.ignored ?? []);
 }
 export function configure(want) {
+  const closingTabs = want === false ? cancelWrites() : new Set();
   if (want === false) {
     enabled = false;
     detach();
   }
   return serial(async()=>{
-    const allowed = await chrome.permissions.contains(grants);
-    const previous = (await local.get('monitoring')).monitoring === true;
-    const resume = !enabled && previous;
-    enabled = allowed && (want ?? previous);
-    if (enabled) {
-      attach();
-      if (!listening) throw new Error(t('noAccess'));
-      preferences((await local.get('config')).config?.data);
-      if (resume) {
-        for (const [key,items] of Object.entries(await session.get(null))) {
-          if (key.startsWith(slowPrefix)) for (const item of items) pending.set(item.requestId,item);
+    let previous = false;
+    try {
+      const allowed = await chrome.permissions.contains(grants);
+      previous = (await local.get('monitoring')).monitoring === true;
+      const resume = !enabled && previous;
+      enabled = allowed && (want ?? previous);
+      const previousElements = (await local.get('elements')).elements === true;
+      const canInspect = previousElements && enabled && await chrome.permissions.contains(elementGrant);
+      if (previousElements || elements) await changeElements(Boolean(canInspect));
+      if (enabled) {
+        attach();
+        if (!listening) throw new Error(t('noAccess'));
+        const saved = (await local.get('config')).config?.data;
+        const state = await session.get(resume ? null : 'temporary');
+        preferences(saved?.rules ? normalize(saved) : saved, state.temporary);
+        if (resume) {
+          for (const [key,items] of Object.entries(state)) {
+            if (key.startsWith(slowPrefix)) for (const item of items) pending.set(item.requestId,item);
+          }
+          await checkDeadlines(new Set(diagnosticKeys(state).map(key=>Number(key.split(':')[1]))));
         }
-        await checkDeadlines();
+        if (!previous) await local.set({monitoring:true});
+      } else {
+        detach();
+        if (want !== false) {
+          if (previous) await local.remove('monitoring');
+          await clearAll();
+        }
       }
-      if (!previous) await local.set({monitoring:true});
-    } else {
-      detach();
-      if (previous) await local.remove('monitoring');
-      await clearAll();
+      return enabled;
+    } finally {
+      if (want === false) {
+        detach();
+        try {
+          if (previous) await local.remove('monitoring');
+        } finally {
+          await clearAll(closingTabs);
+        }
+      }
     }
-    return enabled;
   });
 }
 export function snapshot(tabId) {
   return serial(async()=>{
+    await flush(tabId);
     const rows = enabled && tabId >= 0 ? combineRows(await failuresFor(tabId),overdue(tabId)) : [];
-    return {enabled,rows,timeoutSeconds};
+    return {enabled,rows,timeoutSeconds,elements};
   });
 }
-export function updatePreferences(cfg) {
+export function updatePreferences(cfg, temps = []) {
   return serial(async()=>{
-    preferences(cfg);
+    const affected = new Set(writes.keys());
+    await flushAll();
+    preferences(cfg, temps);
     if (!enabled) return;
     clearTimeout(timer);
     timer = undefined;
     const tabs = new Set(diagnosticKeys(await session.get(null)).map(key=>Number(key.split(':')[1])));
+    for (const tabId of affected) tabs.add(tabId);
     await checkDeadlines(tabs);
+    await flushAll();
   });
 }
 export function installMonitor() {

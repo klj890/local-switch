@@ -40,6 +40,15 @@
 <label for="ruleSearch" data-i18n="opt_search">搜索规则</label>
 <input id="ruleSearch" type="search" placeholder="域名、规则类型或目标" data-i18n-placeholder="opt_search_example" disabled>
 </div>
+<div class="rule-bulk">
+<label class="checkbox"><input id="selectVisibleRules" type="checkbox" disabled><span data-i18n="opt_select_visible_rules">选择当前结果</span></label>
+<span id="selectedRules" role="status"></span>
+<button id="enableSelectedRules" type="button" class="text" data-i18n="opt_enable_selected" disabled>启用</button>
+<button id="disableSelectedRules" type="button" class="text" data-i18n="opt_disable_selected" disabled>停用</button>
+<select id="bulkRuleTarget" data-i18n-aria-label="opt_bulk_target" aria-label="批量规则目标" disabled></select>
+<button id="applyBulkTarget" type="button" class="text" data-i18n="opt_apply_target" disabled>应用目标</button>
+<button id="deleteSelectedRules" type="button" class="text danger" data-i18n="opt_delete_selected" disabled>删除所选</button>
+</div>
 <ol id="rules"></ol>
 <div class="fallback"><label for="fallback" data-i18n="opt_fallback">未匹配时使用</label><select id="fallback" disabled></select></div>
 <div class="url-tester">
@@ -109,6 +118,19 @@
 <p id="error" role="alert"></p>
 <div class="actions"><button type="button" id="cancel" data-i18n="opt_cancel">取消</button><button type="submit" class="primary" data-i18n="opt_save">保存</button></div>
 </form>
+</dialog>
+<dialog id="importPreview" aria-labelledby="importPreviewTitle" aria-describedby="importBackupHint">
+<h3 id="importPreviewTitle" data-i18n="opt_import_preview_title">导入预览</h3>
+<fieldset class="import-modes">
+<label class="checkbox"><input id="importReplace" type="radio" name="importMode" value="replace" checked><span data-i18n="opt_import_replace">替换当前配置</span></label>
+<label class="checkbox"><input id="importMerge" type="radio" name="importMode" value="merge"><span data-i18n="opt_import_merge">合并配置</span></label>
+</fieldset>
+<p id="importSummary" role="status"></p>
+<div id="importChanges"></div>
+<p id="importError" role="alert"></p>
+<p id="importBackupHint" data-i18n="opt_import_backup_hint">确认导入时会先下载当前配置备份。</p>
+<div class="actions"><button id="cancelImportPreview" data-i18n="opt_cancel" type="button">取消</button>
+<button id="applyImport" data-i18n="opt_import_apply" type="button" class="primary">确认导入</button></div>
 </dialog>
 </body>
 </html>

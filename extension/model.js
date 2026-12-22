@@ -19,6 +19,8 @@ export function domain(value) {
   return host;
 }
 
+export const ruleKey = rule => rule.kind + ':' + rule.host;
+
 // Rebuild every record at the privilege boundary. Never accept proxy configs or scripts.
 export function normalize(input) {
   check(Array.isArray(input.profiles) && input.profiles.length <= 32, t('maxProfiles'));
@@ -59,7 +61,7 @@ export function normalize(input) {
       check(kind === 'exact' || kind === 'suffix', t('invalidKind'));
       host = domain(host);
     }
-    const key = kind + ':' + host;
+    const key = ruleKey({kind,host});
     check(!seen.has(key), t('duplicateRule'));
     seen.add(key);
     return {host, kind, enabled, target:r.target};
@@ -108,7 +110,7 @@ export function matchRule(cfg, name) {
 export function addHosts(input, hosts, target, kind = 'suffix') {
   check(kind === 'suffix' || kind === 'exact', t('invalidScope'));
   const cfg = normalize(input);
-  check(cfg.profiles.some(p => p.id === target), t('selectProxy'));
+  check(target === 'direct' || cfg.profiles.some(p => p.id === target), t('selectProxy'));
   const names = new Set(hosts.map(domain));
   check(names.size > 0, t('selectHosts'));
   cfg.rules = [
@@ -119,7 +121,7 @@ export function addHosts(input, hosts, target, kind = 'suffix') {
 }
 
 export const TEMP_PREFIX = '// LocalSwitch temporary v2\n';
-function makePAC(cfg, temps) {
+function makePAC(cfg, temps, legacy = false) {
   function route(id) {
     if (id === 'direct') return 'DIRECT';
     const p = cfg.profiles.find(profile => profile.id === id);
@@ -151,7 +153,7 @@ function makePAC(cfg, temps) {
   const temporaryMatch = temporary.length
     ? '(temporary[j][0] === host || (temporary[j][3] && host.slice(-temporary[j][0].length - 1) === "." + temporary[j][0]))'
     : 'temporary[j][0] === host';
-  return (temporary.length ? TEMP_PREFIX : '') + `function FindProxyForURL(url, host) {
+  const previous = `function FindProxyForURL(url, host) {
   host = host.toLowerCase().replace(/\\.$/, "");
   var temporary = ${JSON.stringify(temporary)};
   for (var j = 0; j < temporary.length; j++) {
@@ -165,6 +167,24 @@ function makePAC(cfg, temps) {
   }
   return ${JSON.stringify(route(cfg.fallback))};
 }`;
+  const current = `var rules = ${JSON.stringify(table)};
+for (var k = 0; k < rules.length; k++) {
+  if (rules[k][1] === 2) rules[k][0] = new RegExp(rules[k][0], "i");
+}
+function FindProxyForURL(url, host) {
+  host = host.toLowerCase().replace(/\\.$/, "");
+  var temporary = ${JSON.stringify(temporary)};
+  for (var j = 0; j < temporary.length; j++) {
+    if (${temporaryMatch} && Date.now() < temporary[j][1]) return temporary[j][2];
+  }
+  for (var i = 0; i < rules.length; i++) {
+    var r = rules[i];
+    if (r[1] === 2 ? r[0].test(host) :
+        host === r[0] || (r[1] === 1 && host.slice(-r[0].length - 1) === "." + r[0])) return r[2];
+  }
+  return ${JSON.stringify(route(cfg.fallback))};
+}`;
+  return (temporary.length ? TEMP_PREFIX : '') + (legacy ? previous : current);
 }
 
 export function proxyConfig(input, mode, temps = []) {
@@ -190,7 +210,10 @@ export function activeMode(cfg, setting, temps = []) {
     return cfg.profiles.find(p => p.scheme === s?.scheme && p.port === s.port &&
       (p.host === s.host || (p.host === '::1' && s.host === '[::1]')))?.id ?? 'unknown';
   }
-  if (value.mode === 'pac_script' && value.pacScript.mandatory &&
-      value.pacScript.data === makePAC(normalize(cfg),temps)) return 'auto';
+  if (value.mode === 'pac_script' && value.pacScript.mandatory) {
+    const normalized = normalize(cfg);
+    const data = value.pacScript.data;
+    if (data === makePAC(normalized,temps) || data === makePAC(normalized,temps,true)) return 'auto';
+  }
   return 'unknown';
 }

@@ -18,12 +18,14 @@
 <label class="mode"><input type="radio" name="mode" value="direct" id="direct"><span data-i18n="direct">直连</span></label>
 </fieldset>
 <div class="flex" id="proxyRow"><label for="proxy" data-i18n="localProxy">本机代理</label><select id="proxy"></select></div>
+<div class="flex" id="tempOptions"><label for="tempMinutes" data-i18n="temp">临时代理</label><select id="tempMinutes" data-i18n-aria-label="tempDuration" aria-label="临时代理时长（分钟）"><option value="5">5 分钟</option><option value="30" selected>30 分钟</option><option value="60">60 分钟</option></select></div>
 <button id="setup" data-i18n="setup" class="wide" hidden>添加本机代理</button>
 <small id="summary"></small>
 <div class="block" id="current" hidden>
 <div class="flex"><strong id="host"></strong><button class="text" id="copy" data-i18n="copy">复制域名</button></div>
 <small id="matched"></small>
-<div class="flex actions-site"><button id="add" data-i18n="add">加入代理并刷新</button><button id="temp" data-i18n="temp">临时 30 分钟</button></div>
+<div class="flex actions-site"><button id="add" data-i18n="add">加入代理并刷新</button><button id="directSite" data-i18n="directSite" hidden>此站直连</button><button id="temp" data-i18n="temp">临时代理</button></div>
+<button id="disableRule" class="text" data-i18n="disableRule" hidden>停用命中规则并刷新</button>
 </div>
 <div id="temporary"></div>
 <div class="block">
@@ -33,10 +35,16 @@
 <div id="failures"></div>
 <div id="bulk" hidden>
 <div class="flex"><label class="checkbox"><input id="all" type="checkbox"><span data-i18n="all">全选</span></label>
+<button class="text" id="skip" data-i18n="noThanks" hidden>暂不添加</button>
 <button class="text" id="temporaryBatch" data-i18n="tempBatch">临时代理</button></div>
 <button id="batch" data-i18n="add" class="wide primary">加入代理并刷新</button>
 </div>
 </div>
+<details id="elementOptions" hidden>
+<summary data-i18n="inspectElements">补充检测元素错误</summary>
+<small id="elementsHint" data-i18n="elementsHint"></small>
+<label class="checkbox"><input type="checkbox" id="elements" aria-describedby="elementsHint"><span data-i18n="inspectElements"></span></label>
+</details>
 <small id="autoNote" data-i18n="scopeHint" hidden>确认时可选择是否包含子域名。</small>
 <div class="flex"><button class="text" hidden id="undo" data-i18n="undo">撤销上次添加</button><button class="text" id="manage" data-i18n="manage">管理规则与代理</button></div>
 </main>

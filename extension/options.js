@@ -1,6 +1,7 @@
 import { $, element, request, observe, status } from './common.js';
-import { description, matchRule, normalize, targetName } from './model.js';
+import { description, matchRule, normalize, targetName, ruleKey } from './model.js';
 import { t, initLanguage, setLanguage } from './i18n.js';
+import { mergeConfigs, configDiff } from './backup.js';
 import { messages } from './options-messages.js';
 
 const language = await initLanguage(messages);
@@ -28,7 +29,9 @@ const kinds = {
   },
 };
 const maxImportSize = 1024 * 1024;
-let state, edit, testedHost;
+let state, edit, testedHost, importDraft;
+const selectedRules = new Set();
+let visibleRuleKeys = [];
 let busy = false;
 let pendingRead = false;
 let activeRead;
@@ -61,17 +64,43 @@ function renderProfiles(cfg, active) {
     rows.append(row);
   });
 }
+function syncRuleSelection() {
+  const count = selectedRules.size;
+  $('selectedRules').textContent = count ? t('opt_selected_rules',count) : '';
+  for (const id of ['enableSelectedRules','disableSelectedRules','bulkRuleTarget','applyBulkTarget','deleteSelectedRules']) {
+    $(id).disabled = !count;
+  }
+  const selectedVisible = visibleRuleKeys.filter(key=>selectedRules.has(key)).length;
+  $('selectVisibleRules').checked = visibleRuleKeys.length > 0 && selectedVisible === visibleRuleKeys.length;
+  $('selectVisibleRules').indeterminate = selectedVisible > 0 && selectedVisible < visibleRuleKeys.length;
+  $('selectVisibleRules').disabled = !visibleRuleKeys.length;
+}
 function renderRules() {
   const {cfg} = state;
   const rows = $('rules');
   const query = $('ruleSearch').value.trim().toLowerCase();
+  const valid = new Set(cfg.rules.map(ruleKey));
+  for (const key of selectedRules) if (!valid.has(key)) selectedRules.delete(key);
+  visibleRuleKeys = [];
   rows.replaceChildren();
   cfg.rules.forEach((r, i) => {
     const kind = t(kinds[r.kind].label);
     const target = targetName(cfg, r.target);
     const enabledText = t(r.enabled ? 'opt_enabled' : 'opt_disabled');
     if (query && ![r.host, r.kind, kind, target, enabledText].some(value => value.toLowerCase().includes(query))) return;
+    const key = ruleKey(r);
+    visibleRuleKeys.push(key);
     const row = element('li', null, 'item');
+    const selected = element('input',null,'rule-select');
+    selected.type = 'checkbox';
+    selected.dataset.key = key;
+    selected.checked = selectedRules.has(key);
+    selected.setAttribute('aria-label',t('opt_select_rule',r.host));
+    selected.onchange = () => {
+      if (selected.checked) selectedRules.add(key);
+      else selectedRules.delete(key);
+      syncRuleSelection();
+    };
     const info = element('div');
     info.append(element('strong', r.host), element('small', kind));
     const toggle = element('label', null, 'checkbox');
@@ -92,13 +121,14 @@ function renderRules() {
     actions.append(up, down,
       button(t('opt_edit'), () => openEditor('rules', i), t('opt_edit_item', r.host)),
       button(t('opt_delete'), () => remove('rules', i), t('opt_delete_item', r.host)));
-    row.append(info, element('span', target, 'target'), toggle, actions);
+    row.append(selected, info, element('span', target, 'target'), toggle, actions);
     rows.append(row);
   });
   if (!rows.children.length) {
     const message = t(cfg.rules.length ? 'opt_no_results' : 'opt_empty_rules');
     rows.append(element('li', message, 'empty'));
   }
+  syncRuleSelection();
 }
 function renderIgnored(ignored) {
   const rows = $('ignored');
@@ -129,10 +159,11 @@ function render() {
   renderRules();
   renderIgnored(cfg.ignored);
   targets($('fallback'), cfg.fallback);
+  targets($('bulkRuleTarget'), $('bulkRuleTarget').value || 'direct');
   if (testedHost) renderTestResult();
 }
 async function run(type, details = {}) {
-  if (type === 'read' && $('editor').open) return false;
+  if (type === 'read' && ($('editor').open || $('importPreview').open)) return false;
   if (busy) {
     if (type === 'read') pendingRead = true;
     return false;
@@ -177,6 +208,12 @@ function save(change) {
     return;
   }
   return run('save', {data});
+}
+function changeSelected(change) {
+  if (!selectedRules.size) return;
+  return save(cfg => {
+    for (const rule of cfg.rules) if (selectedRules.has(ruleKey(rule))) change(rule);
+  });
 }
 function move(i, delta) {
   save(({rules}) => {
@@ -259,14 +296,49 @@ function reportBackup(message, invalid = false) {
   $('backupNotice').textContent = message;
   $('backupNotice').classList.toggle('invalid', invalid);
 }
-function exportConfig() {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(state.cfg, null, 2) + '\n'], {type: 'application/json'}));
+function downloadConfig(data, filename) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,...data}, null, 2) + '\n'], {type: 'application/json'}));
   const link = element('a');
   link.href = url;
-  link.download = 'localswitch-config.json';
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function exportConfig() {
+  downloadConfig(state.cfg,'localswitch-config.json');
   reportBackup(t('opt_export_success'));
+}
+function importChangeLabel(change) {
+  const sections = {profiles:'opt_profiles',rules:'opt_auto',ignored:'opt_ignored_title',settings:'opt_import_settings'};
+  const settings = {fallback:'opt_fallback',preferred:'opt_preferred_proxy',timeoutSeconds:'opt_timeout_label'};
+  const actions = {add:'opt_import_add',update:'opt_import_update',remove:'opt_import_remove'};
+  const name = change.key === 'order' ? t('opt_import_rule_order')
+    : change.section === 'profiles' ? (change.after?.name ?? change.before?.name ?? change.key)
+    : change.section === 'settings' ? t(settings[change.key]) : change.key;
+  return t(actions[change.action])+' · '+t(sections[change.section])+' · '+name;
+}
+function renderImportPreview() {
+  if (!importDraft) return;
+  let changes;
+  $('importError').textContent = '';
+  try {
+    importDraft.next = importDraft.mode === 'merge'
+      ? mergeConfigs(state.cfg,importDraft.data) : normalize(importDraft.data);
+    changes = configDiff(state.cfg,importDraft.next);
+  } catch (error) {
+    importDraft.next = undefined;
+    $('importSummary').textContent = '';
+    $('importChanges').replaceChildren();
+    $('importError').textContent = error.message;
+    $('applyImport').disabled = true;
+    return;
+  }
+  const counts = {add:0,update:0,remove:0};
+  for (const change of changes) counts[change.action]++;
+  $('importSummary').textContent = changes.length
+    ? t('opt_import_changes',counts.add,counts.update,counts.remove) : t('opt_import_no_changes');
+  $('importChanges').replaceChildren(...changes.map(change=>element('p',importChangeLabel(change))));
+  $('applyImport').disabled = !changes.length;
 }
 async function importConfig(file) {
   if (!file) return;
@@ -285,9 +357,11 @@ async function importConfig(file) {
     if (revision !== state.revision) throw new Error(t('opt_import_revision'));
     if (busy) throw new Error(t('opt_import_busy'));
     reportBackup('');
-    if (!confirm(t('opt_import_confirm', data.profiles.length, data.rules.length))) return;
-    if (await run('save', {data, revision})) reportBackup(t('opt_import_success'));
-    else reportBackup($('notice').textContent, true);
+    importDraft = {data,revision,mode:'replace'};
+    $('importReplace').checked = true;
+    $('importMerge').checked = false;
+    renderImportPreview();
+    $('importPreview').showModal();
   } catch (error) {
     reportBackup(error instanceof TypeError ? t('opt_import_invalid') : error.message, true);
   }
@@ -312,6 +386,24 @@ $('cancel').onclick = () => $('editor').close();
 $('editor').onclose = () => run('read');
 $('addProfile').onclick = () => openEditor('profiles');
 $('addRule').onclick = () => openEditor('rules');
+$('selectVisibleRules').onchange = event => {
+  for (const key of visibleRuleKeys) {
+    if (event.target.checked) selectedRules.add(key);
+    else selectedRules.delete(key);
+  }
+  for (const box of $('rules').querySelectorAll('.rule-select')) box.checked = event.target.checked;
+  syncRuleSelection();
+};
+$('enableSelectedRules').onclick = () => changeSelected(rule => { rule.enabled = true; });
+$('disableSelectedRules').onclick = () => changeSelected(rule => { rule.enabled = false; });
+$('applyBulkTarget').onclick = () => {
+  const target = $('bulkRuleTarget').value;
+  changeSelected(rule => { rule.target = target; });
+};
+$('deleteSelectedRules').onclick = () => {
+  if (busy || !selectedRules.size || !confirm(t('opt_confirm_delete_selected',selectedRules.size))) return;
+  save(cfg => { cfg.rules = cfg.rules.filter(rule=>!selectedRules.has(ruleKey(rule))); });
+};
 $('kind').onchange = updatePatternHint;
 $('ruleSearch').oninput = renderRules;
 $('testRule').onclick = testUrl;
@@ -338,6 +430,29 @@ $('saveTimeout').onclick = async () => {
   }
 };
 $('exportConfig').onclick = exportConfig;
+$('importReplace').onchange = $('importMerge').onchange = () => {
+  if (!importDraft) return;
+  importDraft.mode = $('importMerge').checked ? 'merge' : 'replace';
+  renderImportPreview();
+};
+$('cancelImportPreview').onclick = () => $('importPreview').close();
+$('importPreview').onclose = () => {
+  if (!importDraft) return;
+  importDraft = undefined;
+  run('read');
+};
+$('applyImport').onclick = async () => {
+  if (!importDraft || busy || $('applyImport').disabled) return;
+  const {next,revision} = importDraft;
+  importDraft = undefined;
+  $('importPreview').close();
+  downloadConfig(state.cfg,'localswitch-before-import.json');
+  if (await run('save',{data:next,revision})) reportBackup(t('opt_import_success'));
+  else {
+    reportBackup($('notice').textContent,true);
+    await run('read');
+  }
+};
 $('importConfig').onclick = () => $('importFile').click();
 $('importFile').onchange = event => {
   const file = event.target.files[0];

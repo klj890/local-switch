@@ -53,9 +53,23 @@ async function main() {
     const waitFor = async (page, selector, text) => {
       await page.waitForFunction(([q,t])=>document.querySelector(q)?.textContent===t,[selector,text]);
     };
+    async function configAfter(revision) {
+      return worker.evaluate(async previous=>{
+        for(let i=0;i<100;i++) {
+          const stored=(await chrome.storage.local.get('config')).config;
+          if(stored && stored.revision!==previous) return stored;
+          await new Promise(r=>setTimeout(r,10));
+        }
+        throw new Error('Configuration revision did not change');
+      },revision);
+    }
+    async function openImport(data) {
+      await options.setInputFiles('#importFile',{name:'import.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+      await options.locator('#importPreview[open]').waitFor();
+    }
     async function save() {
       await options.click('button[type=submit]');
-      await options.waitForFunction(()=>!document.querySelector('dialog').open || document.querySelector('#error').textContent);
+      await options.waitForFunction(()=>!document.querySelector('#editor').open || document.querySelector('#error').textContent);
       assert.equal(await options.innerText('#error'),'');
     }
     async function choose(name) {
@@ -100,7 +114,7 @@ async function main() {
     await options.click('button[type=submit]');
     await options.locator('#error').filter({hasText:'纯域名'}).waitFor();
     await options.keyboard.press('Escape');
-    await options.locator('dialog').waitFor({state:'hidden'});
+    await options.locator('#editor').waitFor({state:'hidden'});
     await profile('本机 HTTP','127.0.0.1',proxy);
     await profile('本机 IPv6','::1',v6);
     await options.click('#addRule');
@@ -173,18 +187,108 @@ async function main() {
     await options.locator('#testResult').filter({hasText:'本机 HTTP'}).waitFor();
     const [download] = await Promise.all([options.waitForEvent('download'),options.click('#exportConfig')]);
     const exported = JSON.parse(require('node:fs').readFileSync(await download.path(),'utf8'));
+    assert.equal(exported.schemaVersion,1);
     assert.equal(exported.rules.length,3);
-    await options.getByLabel('启用 '+exported.rules[2].host).uncheck();
-    await popup.locator('#summary').filter({hasText:'2 条规则'}).waitFor();
-    await visit('api31.test','direct');
+    let revision=(await worker.evaluate(()=>chrome.storage.local.get('config'))).config.revision;
+    await options.getByLabel('选择 exact.test').check();
+    await options.getByLabel('选择 example.test').check();
+    await options.click('#disableSelectedRules');
+    let bulk=await configAfter(revision);
+    revision=bulk.revision;
+    assert.equal(bulk.data.rules.filter(r=>['example.test','exact.test'].includes(r.host)&&!r.enabled).length,2);
+    await options.selectOption('#bulkRuleTarget','direct');
+    await options.click('#applyBulkTarget');
+    bulk=await configAfter(revision);
+    revision=bulk.revision;
+    assert.equal(bulk.data.rules.filter(r=>['example.test','exact.test'].includes(r.host)&&r.target==='direct').length,2);
+    await options.click('#enableSelectedRules');
+    bulk=await configAfter(revision);
+    revision=bulk.revision;
+    assert.equal(bulk.data.rules.filter(r=>['example.test','exact.test'].includes(r.host)&&r.enabled).length,2);
+    await options.getByLabel('选择 exact.test').uncheck();
+    await options.getByLabel('选择 example.test').uncheck();
+    await options.fill('#ruleSearch','exact.test');
+    await options.locator('#selectVisibleRules').check();
     options.once('dialog',dialog=>dialog.accept());
-    await options.setInputFiles('#importFile',await download.path());
+    await options.click('#deleteSelectedRules');
+    bulk=await configAfter(revision);
+    revision=bulk.revision;
+    assert.equal(bulk.data.rules.some(r=>r.host==='exact.test'),false);
+    assert.equal(bulk.data.rules.length,2);
+    await options.fill('#ruleSearch','');
+    console.log('PASS bulk disable, enable, direct target, filtered selection and delete');
+    await options.getByLabel('启用 '+exported.rules[2].host).uncheck();
+    await popup.locator('#summary').filter({hasText:'1 条规则'}).waitFor();
+    await visit('api31.test','direct');
+    await openImport(exported);
+    const firstBackup=options.waitForEvent('download');
+    await options.click('#applyImport');
+    assert.equal((await firstBackup).suggestedFilename(),'localswitch-before-import.json');
     await popup.locator('#summary').filter({hasText:'3 条规则'}).waitFor();
     await visit('api31.test','proxy');
     console.log('PASS regex routing, rule toggle, matching, export/import');
     await proxy.stop();
     await assert.rejects(visit('fail.example.test','proxy'), /ERR_(PROXY_CONNECTION_FAILED|TUNNEL_CONNECTION_FAILED|MANDATORY_PROXY_CONFIGURATION_FAILED)/);
     console.log('PASS live edits, IPv6 PAC and no direct fallback on proxy failure');
+    let importState=await worker.evaluate(()=>chrome.storage.local.get('config'));
+    const mergedData={...importState.config.data,
+      rules:[...importState.config.data.rules,{kind:'suffix',host:'merged.test',target:importState.config.data.profiles[0].id,enabled:true}],
+      timeoutSeconds:7};
+    await openImport(mergedData);
+    await options.locator('#importMerge').check();
+    await options.locator('#importChanges').filter({hasText:'新增'}).waitFor();
+    await options.locator('#importChanges').filter({hasText:'merged.test'}).waitFor();
+    const backupPromise=options.waitForEvent('download');
+    await options.click('#applyImport');
+    const backup=await backupPromise;
+    assert.equal(backup.suggestedFilename(),'localswitch-before-import.json');
+    const backupData=JSON.parse(require('node:fs').readFileSync(await backup.path(),'utf8'));
+    assert.equal(backupData.schemaVersion,1);
+    assert.equal(backupData.rules.some(r=>r.host==='merged.test'),false);
+    importState=await configAfter(importState.config.revision);
+    assert.equal(importState.data.rules.some(r=>r.host==='merged.test'),true);
+    assert.equal(importState.data.rules.some(r=>r.host==='exact.test'),true);
+    assert.equal(importState.data.timeoutSeconds,7);
+    console.log('PASS merge preview, new rule, retained rules and pre-import backup');
+    const reversedRules=[...importState.data.rules].reverse();
+    await openImport({...importState.data,rules:reversedRules});
+    await options.locator('#importChanges').filter({hasText:'规则顺序'}).waitFor();
+    assert.equal(await options.locator('#applyImport').isDisabled(),false);
+    const orderBackup=options.waitForEvent('download');
+    await options.click('#applyImport');
+    await orderBackup;
+    importState=await configAfter(importState.revision);
+    assert.deepEqual(importState.data.rules.map(r=>r.host),reversedRules.map(r=>r.host));
+    console.log('PASS order-only import is visible and restores first-match priority');
+    await openImport({schemaVersion:1,...importState.data});
+    assert.equal(await options.locator('#applyImport').isDisabled(),true);
+    await options.click('#cancelImportPreview');
+    await options.locator('#importPreview').waitFor({state:'hidden'});
+    const conflict={id:'d'.repeat(36),name:'冲突代理',scheme:'http',host:'127.0.0.1',port:importState.data.profiles[0].port};
+    await openImport({...importState.data,profiles:[conflict],rules:[],fallback:'direct',ignored:[],preferred:conflict.id});
+    await options.locator('#importMerge').check();
+    await options.locator('#importError').waitFor({state:'visible'});
+    assert.equal(await options.locator('#applyImport').isDisabled(),true);
+    await options.click('#cancelImportPreview');
+    assert.equal((await worker.evaluate(()=>chrome.storage.local.get('config'))).config.revision,importState.revision);
+    console.log('PASS zero-change and invalid-merge submissions are blocked');
+    const staleData={...importState.data,rules:[...importState.data.rules,{kind:'suffix',host:'stale.test',target:'direct',enabled:true}]};
+    await openImport(staleData);
+    await popup.evaluate(async()=>{
+      const current=(await chrome.storage.local.get('config')).config;
+      const data=structuredClone(current.data);
+      data.rules.push({kind:'suffix',host:'concurrent.test',target:'direct',enabled:true});
+      const reply=await chrome.runtime.sendMessage({type:'save',revision:current.revision,data});
+      if(reply.error) throw new Error(reply.error);
+    });
+    const staleBackup=options.waitForEvent('download');
+    await options.click('#applyImport');
+    await staleBackup;
+    await options.locator('#notice').filter({hasText:'其他页面'}).waitFor();
+    const concurrent=await options.evaluate(()=>chrome.storage.local.get('config'));
+    assert.equal(concurrent.config.data.rules.some(r=>r.host==='concurrent.test'),true);
+    assert.equal(concurrent.config.data.rules.some(r=>r.host==='stale.test'),false);
+    console.log('PASS stale import cannot overwrite a newer configuration');
     await popup.click('#release');
     await waitFor(popup,'#status','未接管 Chrome');
     await options.reload();
