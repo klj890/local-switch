@@ -6,11 +6,18 @@
 .options #testResult, .options #backupNotice { margin-top: 6px; overflow-wrap: anywhere }
 .options #testResult.invalid, .options #backupNotice.invalid { color: var(--error) }
 .options #ignored { list-style: none; margin: 0; padding: 0 }
-.options #rules .item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 23%) auto auto }
+.options .rule-bulk { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:14px }
+.options .rule-bulk #selectedRules { flex:1; min-width:90px; color:var(--muted); font-size:12px }
+.options .rule-bulk select { max-width:180px; padding:6px 8px }
+.options #rules .item { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(90px, 23%) auto auto }
 .options #rules .target { width: auto }
 .options #rules .rule-buttons, .options .backup-actions { display: flex; flex-wrap: wrap; gap: 4px }
 .options #rules .checkbox { white-space: nowrap }
 .options .backup-actions { margin-top: 12px; gap: 8px }
+.options .import-modes { display:flex; flex-wrap:wrap; gap:16px; margin-top:16px }
+.options #importChanges { max-height:280px; overflow:auto; margin-top:12px }
+.options #importChanges p { padding:6px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; font-size:12px }
+.options #importBackupHint { margin-top:14px }
 .options #patternHint { margin-top: 6px }
 .options dialog .rule-enabled { display: flex }
 .options aside button { margin-left: auto }
@@ -25,10 +32,12 @@
 .options .section-title { flex-wrap: wrap }
 .options button { white-space: normal }
 @media (max-width: 710px) {
-  .options #rules .item { grid-template-columns: minmax(0, 1fr) auto; gap: 8px }
-  .options #rules .target { grid-column: 1 }
+  .options #rules .item { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px }
+  .options #rules .rule-select { grid-column: 1; grid-row: 1 }
+  .options #rules .item div { grid-column: 2 }
+  .options #rules .target { grid-column: 2 }
   .options #rules .rule-buttons { grid-column: 1 / -1; justify-content: flex-end }
-  .options #rules .checkbox { grid-column: 2; grid-row: 1 / 3 }
+  .options #rules .checkbox { grid-column: 3; grid-row: 1 / 3 }
 }
 @media (max-width: 380px) {
   .options .url-input { grid-template-columns: minmax(0, 1fr) }

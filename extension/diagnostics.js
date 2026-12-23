@@ -26,11 +26,18 @@ export function siteHost(raw) {
     return host;
   } catch { return ''; }
 }
-export function failureOf({url,error,tabId}) {
+const resourceTypes = new Set(['image','stylesheet','script','font','media','object','sub_frame']);
+export function responseFailure({url,statusCode:status,tabId,type}) {
+  if (!Number.isInteger(tabId) || tabId < 0 || !resourceTypes.has(type) ||
+      !Number.isInteger(status) || status < 400 || status > 599) return null;
+  const info = requestInfo(url);
+  return info && {...info,code:'httpError',status,resourceType:type};
+}
+export function failureOf({url,error,tabId,type}) {
   const code = error?.replace(/^net::/,'');
   if (!Number.isInteger(tabId) || tabId < 0 || !failures.has(code)) return null;
   const info = requestInfo(url);
-  return info && {...info, code, proxyError:/^ERR_(PROXY|TUNNEL|SOCKS)/.test(code)};
+  return info && {...info, code, resourceType:resourceTypes.has(type) ? type : undefined, proxyError:/^ERR_(PROXY|TUNNEL|SOCKS)/.test(code)};
 }
 export function requestInfo(url) {
   const host = siteHost(url);
@@ -68,7 +75,11 @@ export function aggregate(groups, failure) {
     row = {host:failure.host,count:0,items:[]};
     rows.push(row);
   }
-  row.count++;
-  row.items = [failure,...row.items.filter(item=>item.url !== failure.url)].slice(0,5);
+  const same = item=>item.url===failure.url && item.resourceType===failure.resourceType;
+  const previous = row.items.find(same);
+  // DOM and network notifications can arrive in either order.
+  if (previous && failure.code === 'elementError') return rows;
+  if (previous?.code !== 'elementError') row.count++;
+  row.items = [failure,...row.items.filter(item=>!same(item))].slice(0,5);
   return rows.sort((a,b)=>b.count-a.count);
 }

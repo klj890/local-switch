@@ -14,6 +14,10 @@ let loads = 0;
 const proxy = http.createServer((req,res)=>{
   const host=new URL(req.url).hostname;
   hits.push(host);
+  if (host.endsWith('.files.test')) {
+    res.writeHead(503,{'Content-Type':'image/png','Cache-Control':'no-store'});
+    return res.end();
+  }
   if (host==='page.test' || host==='www.example.com') {
     res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});
     res.end('<script>window.recovered=1</script>');
@@ -24,6 +28,29 @@ const proxy = http.createServer((req,res)=>{
 });
 let slowResponse;
 const site = http.createServer((req,res)=>{
+  if (req.url==='/already-listed') {
+    res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});
+    return res.end(['thumb.files.test','upload.files.test','auth.files.test','other.test']
+      .map(host=>'<img src="http://'+host+':'+site.address().port+'/avatar.png">').join(''));
+  }
+  if (req.url==='/bad-image') {
+    res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});
+    return res.end('<img alt="test only" src="http://decode.test:'+site.address().port+'/broken.png?token=secret">');
+  }
+  if (req.url.startsWith('/broken.png')) {
+    res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'no-store'});
+    return res.end('not an image');
+  }
+  if (req.url==='/broken-assets') {
+    const base='http://broken.test:'+site.address().port;
+    res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});
+    return res.end('<link rel="stylesheet" href="'+base+'/theme.css"><img src="'+base+'/avatar.png?token=private"><script src="'+base+'/client.js"></script><script>fetch("/api-missing")</script>');
+  }
+  if (req.url.startsWith('/avatar.png') || ['/client.js','/theme.css','/api-missing'].includes(req.url)) {
+    const mime = req.url.endsWith('.js')?'text/javascript':req.url.endsWith('.css')?'text/css':'image/png';
+    res.writeHead(req.url==='/client.js'?503:404,{'Content-Type':mime,'Cache-Control':'no-store','Access-Control-Allow-Origin':'*'});
+    return res.end();
+  }
   if (req.url.startsWith('/delay.js')) {
     slowResponse = res;
     return;
@@ -72,11 +99,12 @@ async function main() {
     const origin='http://page.test:'+site.address().port;
     const page=await ctx.newPage();
     await popup.setViewportSize({width:376,height:598});
-    async function expectDialog(domains) {
+    async function expectDialog(domains,direct=false) {
       await popup.locator('#confirmAdd[open]').waitFor();
       assert.deepEqual((await popup.locator('#confirmHosts li').allTextContents()).sort(),domains.sort());
       assert.equal(await popup.inputValue('#confirmKind'),'suffix');
-      assert.ok((await popup.innerText('#confirmTarget')).includes('127.0.0.1:'+proxy.address().port));
+      const target=await popup.innerText('#confirmTarget');
+      assert.ok(target.includes(direct?'直接连接':'127.0.0.1:'+proxy.address().port),target);
     }
     async function checkRoute(host, proxied) {
       const count=hits.filter(h=>h===host).length;
@@ -199,7 +227,114 @@ async function main() {
     assert.equal(saved.config.data.rules[0].host,'example.com');
     assert.equal(saved.config.data.rules[0].kind,'suffix');
     await checkRoute('api.example.com',true);
+    await popup.locator('#add').waitFor({state:'hidden'});
+    assert.ok((await popup.innerText('#matched')).includes('example.com'));
     console.log('PASS root domain preview, opt-out, exact, saved rule and sibling routing');
+    await popup.locator('#directSite').click();
+    await expectDialog(['example.com'],true);
+    await popup.click('#applyAdd');
+    await page.waitForFunction(()=>!window.recovered);
+    assert.equal(await page.innerText('body'),'home');
+    await checkRoute('api.example.com',false);
+    let actionConfig=await worker.evaluate(()=>chrome.storage.local.get('config'));
+    assert.equal(actionConfig.config.data.rules.find(r=>r.host==='example.com').target,'direct');
+    await page.evaluate(()=>{window.beforeDisable=true;});
+    await popup.locator('#disableRule').click();
+    await page.waitForFunction(()=>!window.beforeDisable);
+    actionConfig=await worker.evaluate(()=>chrome.storage.local.get('config'));
+    assert.equal(actionConfig.config.data.rules.find(r=>r.host==='example.com').enabled,false);
+    console.log('PASS direct-site confirmation, routing, matched-rule disable and complete-page reload');
+    await popup.selectOption('#tempMinutes','5');
+    const tempStarted=Date.now();
+    await popup.click('#temp');
+    await page.waitForFunction(()=>window.recovered===1);
+    const temporary=await worker.evaluate(()=>chrome.storage.session.get('temporary'));
+    assert.equal(temporary.temporary.length,1);
+    assert.equal(temporary.temporary[0].host,'www.example.com');
+    assert.ok(temporary.temporary[0].until>=tempStarted+5*60000);
+    assert.ok(temporary.temporary[0].until<=Date.now()+5*60000);
+    await popup.getByRole('button',{name:'将 www.example.com 转为正式规则'}).click();
+    await popup.locator('#temporary').filter({hasText:'剩余'}).waitFor({state:'hidden'});
+    actionConfig=await worker.evaluate(()=>chrome.storage.local.get('config'));
+    assert.equal(actionConfig.config.data.rules[0].host,'www.example.com');
+    assert.equal(actionConfig.config.data.rules[0].target,actionConfig.config.data.preferred);
+    assert.equal((await worker.evaluate(()=>chrome.storage.session.get('temporary'))).temporary.length,0);
+    console.log('PASS five-minute temporary rule and promotion to a permanent rule');
+    await page.goto('http://resources.test:'+site.address().port+'/broken-assets');
+    await popup.reload();
+    await popup.locator('#hint').filter({hasText:'要将相关域名加入代理吗'}).waitFor();
+    await popup.locator('details summary').filter({hasText:'broken.test'}).click();
+    await popup.locator('#failures').filter({hasText:'样式表'}).waitFor();
+    for (const part of ['图片','脚本','样式表','HTTP 404','HTTP 503','avatar.png','client.js','theme.css'])
+      assert.ok((await popup.innerText('#failures')).includes(part),part);
+    assert.doesNotMatch(await popup.innerText('#failures'),/token|private|api-missing/);
+    assert.equal(await badge(),'1');
+    assert.equal(await popup.isChecked('#failures input'),false);
+    assert.equal(await popup.locator('#failures .failure').count(),1);
+    if(process.env.ELEMENT_PREVIEW) await popup.screenshot({path:'elements.png'});
+    const rulesBefore=(await worker.evaluate(()=>chrome.storage.local.get('config'))).config.data.rules;
+    await popup.locator('#failures .add-one').click();
+    await expectDialog(['broken.test']);
+    await popup.click('#cancelAdd');
+    assert.deepEqual((await worker.evaluate(()=>chrome.storage.local.get('config'))).config.data.rules,rulesBefore);
+    console.log('PASS per-element HTTP diagnostics, same-host grouping, API exclusion and cancel');
+    await popup.click('#skip');
+    assert.equal(await popup.locator('#failures input:checked').count(),0);
+    assert.deepEqual((await worker.evaluate(()=>chrome.storage.local.get('config'))).config.data.rules,rulesBefore);
+    await page.goto('http://resources.test:'+site.address().port+'/bad-image');
+    assert.equal(await badge(),'');
+    await popup.locator('#elementOptions summary').click();
+    await popup.click('#elements');
+    await popup.locator('#elements:enabled:checked').waitFor();
+    await page.reload();
+    await popup.reload();
+    await popup.locator('#hint').filter({hasText:'要将相关域名加入代理吗'}).waitFor();
+    await popup.locator('details summary').filter({hasText:'decode.test'}).click();
+    assert.match(await popup.innerText('#failures'),/元素未能加载/);
+    assert.doesNotMatch(JSON.stringify(await session()),/token=secret/);
+    assert.equal(await popup.isChecked('#failures input'),false);
+    assert.equal(await page.locator('body > *').count(),1);
+    await page.evaluate(()=>{ const img=document.createElement('img'); img.dispatchEvent(new Event('error')); });
+    await page.goto('http://resources.test:'+site.address().port+'/broken-assets');
+    await popup.reload();
+    await popup.locator('details summary').filter({hasText:'broken.test'}).waitFor();
+    await page.goto('http://resources.test:'+site.address().port+'/bad-image');
+    await popup.locator('details summary').filter({hasText:'decode.test'}).waitFor();
+    await popup.locator('#elementOptions summary').click();
+    await popup.click('#elements');
+    await popup.locator('#elements:enabled:not(:checked)').waitFor();
+    await popup.locator('#failures .failure').waitFor({state:'detached'});
+    assert.equal(await badge(),'');
+    assert.equal((await worker.evaluate(()=>chrome.scripting.getRegisteredContentScripts())).length,0);
+    await page.goto('http://resources.test:'+site.address().port+'/bad-image');
+    assert.equal(await badge(),'');
+    console.log('PASS opt-in DOM decode error, redaction, no on-page UI, no rule mutation, unregister');
+    await page.goto('http://resources.test:'+site.address().port+'/already-listed');
+    await popup.reload();
+    await popup.locator('#heading').filter({hasText:'4 个域名'}).waitFor();
+    assert.equal(await badge(),'4');
+    const saveCoverage=enable=>popup.evaluate(async enable=>{
+      const {data}=await chrome.runtime.sendMessage({type:'read'});
+      const cfg=data.cfg;
+      cfg.rules=cfg.rules.filter(r=>r.host!=='files.test');
+      cfg.rules.push({kind:'suffix',host:'files.test',target:cfg.profiles[0].id,enabled:enable});
+      const reply=await chrome.runtime.sendMessage({type:'save',data:cfg,revision:data.revision});
+      if(reply.error) throw new Error(reply.error);
+    },enable);
+    await saveCoverage(true);
+    await popup.locator('#heading').filter({hasText:'1 个域名'}).waitFor();
+    assert.equal(await badge(),'1');
+    assert.equal(await popup.locator('#failures input').inputValue(),'other.test');
+    await page.reload();
+    await popup.locator('#heading').filter({hasText:'1 个域名'}).waitFor();
+    for(const prefix of ['thumb','upload','auth']) assert.ok(hits.includes(prefix+'.files.test'));
+    assert.equal(await badge(),'1');
+    assert.doesNotMatch(await popup.innerText('#failures'),/files\.test/);
+    await saveCoverage(false);
+    await page.reload();
+    await popup.locator('#heading').filter({hasText:'4 个域名'}).waitFor();
+    assert.equal(await badge(),'4');
+    console.log('PASS badge 4 -> 1 immediately, stays 1 on proxy 503 and returns to 4 after disabling');
     const settings=await ctx.newPage();
     await settings.goto(root+'options.html');
     const delay=settings.locator('#timeoutSeconds');

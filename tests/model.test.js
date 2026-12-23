@@ -54,12 +54,33 @@ test('control is read from Chrome and a stale PAC is never shown as current', ()
   assert.equal(proxyConfig(cfg,'off'),null);
   assert.deepEqual(proxyConfig(cfg,'direct'),{mode:'direct'});
 });
+test('legacy general PAC readback remains recognizable after precompilation upgrade',()=>{
+  const legacy=`function FindProxyForURL(url, host) {
+  host = host.toLowerCase().replace(/\\.$/, "");
+  var temporary = [];
+  for (var j = 0; j < temporary.length; j++) {
+    if (temporary[j][0] === host && Date.now() < temporary[j][1]) return temporary[j][2];
+  }
+  var rules = [["^api\\\\d+\\\\.test$",2,"PROXY 127.0.0.1:7890"]];
+  for (var i = 0; i < rules.length; i++) {
+    var r = rules[i];
+    if (r[1] === 2 ? new RegExp(r[0], "i").test(host) :
+        host === r[0] || (r[1] === 1 && host.slice(-r[0].length - 1) === "." + r[0])) return r[2];
+  }
+  return "DIRECT";
+}`;
+  const value={mode:'pac_script',pacScript:{mandatory:true,data:legacy}};
+  assert.equal(activeMode(cfg,{levelOfControl:'controlled_by_this_extension',value}),'unknown');
+  const regexConfig={...cfg,rules:[{kind:'regex',host:String.raw`^api\d+\.test$`,target:id,enabled:true}]};
+  assert.equal(activeMode(regexConfig,{levelOfControl:'controlled_by_this_extension',value}),'auto');
+});
+
 test('permissions and local-only runtime guardrails', () => {
   const dir = new URL('../extension/',import.meta.url);
   const manifest = JSON.parse(readFileSync(new URL('manifest.json',dir)));
   assert.equal(manifest.manifest_version,3);
   assert.deepEqual(manifest.permissions,['proxy','storage','activeTab']);
-  assert.deepEqual(manifest.optional_permissions,['webRequest']);
+  assert.deepEqual(manifest.optional_permissions,['webRequest','scripting']);
   assert.deepEqual(manifest.optional_host_permissions,['http://*/*','https://*/*']);
   for (const key of ['host_permissions','content_scripts','externally_connectable','web_accessible_resources','update_url']) assert.equal(manifest[key],undefined);
   assert.match(manifest.content_security_policy.extension_pages,/connect-src 'none'/);
@@ -91,6 +112,28 @@ test('new rule syntax, case, disabled rules and migration', async () => {
   }
 });
 
+test('PAC precompiles every wildcard and regex once during initialization',()=>{
+  const rules=[
+    ...Array.from({length:25},(_,i)=>({kind:'regex',host:i===0?String.raw`^api\d+\.test$`:`^r${i}\\.test$`,target:id,enabled:true})),
+    ...Array.from({length:25},(_,i)=>({kind:'wildcard',host:`*.w${i}.test`,target:id,enabled:true})),
+    {kind:'suffix',host:'plain.test',target:'direct',enabled:true}
+  ];
+  let constructions=0;
+  class CountingRegExp extends RegExp {
+    constructor(...args){ super(...args); constructions++; }
+  }
+  const data=proxyConfig({...cfg,rules},'auto').pacScript.data;
+  const context={Date,RegExp:CountingRegExp};
+  vm.runInNewContext(data,context);
+  const afterInitialization=constructions;
+  assert.equal(afterInitialization,50);
+  for(let i=0;i<100;i++) context.FindProxyForURL('','miss.invalid');
+  assert.equal(constructions,afterInitialization);
+  assert.equal(context.FindProxyForURL('','api1.test'),'PROXY 127.0.0.1:7890');
+  assert.equal(context.FindProxyForURL('','x.w3.test'),'PROXY 127.0.0.1:7890');
+  assert.equal(context.FindProxyForURL('','plain.test'),'DIRECT');
+});
+
 test('quick rules include descendants but never parents, siblings or lookalikes', () => {
   const next=addHosts({...cfg,rules:[]},['CDN.Example.test.','cdn.example.test','static.test'],id);
   assert.deepEqual(next.rules.map(r=>r.kind),['suffix','suffix']);
@@ -104,6 +147,13 @@ test('quick rules include descendants but never parents, siblings or lookalikes'
     assert.equal(matchRule(next,host),-1);
   }
 });
+test('formal quick rules accept direct while addHosts still validates the target', () => {
+  const next = addHosts({...cfg, rules: []}, ['direct-only.test'], 'direct');
+  assert.equal(next.rules[0].target, 'direct');
+  assert.equal(pac(next)('', 'a.direct-only.test'), 'DIRECT');
+  assert.throws(() => addHosts(cfg, ['bad-target.test'], 'missing'));
+});
+
 test('adding again promotes the suffix rule and preserves a separate manual exact rule', () => {
   const manual={kind:'exact',host:'example.test',target:'direct',enabled:true};
   const prior={...cfg,rules:[manual,{...manual,kind:'suffix',enabled:false}]};

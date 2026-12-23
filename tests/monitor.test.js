@@ -22,10 +22,15 @@ function event() {
   return {addListener:fn=>listeners.add(fn),removeListener:fn=>listeners.delete(fn),
     emit:(...args)=>[...listeners].forEach(fn=>fn(...args))};
 }
+async function tick(t,ms){
+  for(let i=0;i<10;i++) await Promise.resolve();
+  t.mock.timers.tick(ms);
+  for(let i=0;i<10;i++) await Promise.resolve();
+}
 function storage(){
-  const data={};
-  return {data,async get(k){ return structuredClone(k==null?data:{[k]:data[k]}); },
-    async set(patch){ Object.assign(data,structuredClone(patch)); },
+  const data={},setCalls=[];
+  return {data,setCalls,async get(k){ return structuredClone(k==null?data:{[k]:data[k]}); },
+    async set(patch){ setCalls.push(structuredClone(patch));Object.assign(data,structuredClone(patch)); },
     async remove(keys){ for (const key of [keys].flat()) delete data[key]; }};
 }
 test('optional grants, late errors, isolation, close, ignore and revocation',async()=>{
@@ -50,7 +55,7 @@ test('optional grants, late errors, isolation, close, ignore and revocation',asy
   await snapshot(2);
   assert.equal(pendingSubmission(2),true);
   assert.equal(pendingSubmission(3),false);
-  api.onCompleted.emit({requestId:'form'});
+  api.onCompleted.emit({requestId:'form',tabId:2});
   await snapshot(2);
   assert.equal(pendingSubmission(2),false);
   fail(req);
@@ -72,7 +77,7 @@ test('optional grants, late errors, isolation, close, ignore and revocation',asy
   assert.equal((await snapshot(2)).rows.length,1);
   allowed=false;
   chrome.permissions.onRemoved.emit({permissions:['webRequest']});
-  assert.deepEqual(await snapshot(2),{enabled:false,rows:[],timeoutSeconds:5});
+  assert.deepEqual(await snapshot(2),{enabled:false,rows:[],timeoutSeconds:5,elements:false});
   assert.equal(badges.get(2),'');
   assert.deepEqual(session.data,{});
   assert.deepEqual(local.data,{});
@@ -154,4 +159,206 @@ test('resuming a worker restores outstanding warnings and clears them when a res
   assert.deepEqual((await snapshot(7)).rows,[]);
   assert.deepEqual(session.data,{});
   assert.equal(badges.get(7),'');
+});
+test('page resources expose types and HTTP status without treating API responses as broken elements',async()=>{
+  const {responseFailure}=await import('../extension/diagnostics.js');
+  const image={...req,type:'image',statusCode:404};
+  assert.equal(failureOf(req).resourceType,'script');
+  for (const type of ['image','stylesheet','script','font','sub_frame','media','object']) {
+    const item=responseFailure({...image,type});
+    assert.equal(item.resourceType,type);
+    assert.equal(item.status,404);
+    assert.equal(item.url,'https://cdn.test/assets/main.js');
+    assert.equal(item.code,'httpError');
+  }
+  for (const type of ['main_frame','xmlhttprequest','other','ping']) assert.equal(responseFailure({...image,type}),null);
+  for (const statusCode of [200,204,304,0]) assert.equal(responseFailure({...image,statusCode}),null);
+  assert.equal(responseFailure({...image,url:'http://127.0.0.1/secret'}),null);
+});
+test('network and element reports for the same resource merge in both orders',()=>{
+  const dom={host:'cdn.test',url:'https://cdn.test/a',code:'elementError',resourceType:'image'};
+  const http={...dom,code:'httpError',status:404};
+  for (const pair of [[dom,http],[http,dom]]) {
+    const rows=pair.reduce(aggregate,[]);
+    assert.equal(rows.length,1);
+    assert.equal(rows[0].count,1);
+    assert.deepEqual(rows[0].items,[http]);
+  }
+});
+test('resource channel rejects other extensions, stale documents, frame messages and untrusted input',async()=>{
+  const {elementInfo}=await import('../extension/elements.js');
+  globalThis.chrome.runtime={id:'demo'};
+  const sender={id:'demo',tab:{id:3},frameId:0,documentId:'doc',documentLifecycle:'active',url:'https://host.test/'};
+  const message={address:req.url,resourceType:'script'};
+  assert.equal(elementInfo(message,sender).url,'https://cdn.test/assets/main.js');
+  for (const changed of [{id:'other'},{tab:{id:3,incognito:true}},{frameId:4},{documentLifecycle:'cached'},{url:'chrome://extensions'}]) {
+    assert.equal(elementInfo(message,{...sender,...changed}),null);
+  }
+  for (const changed of [{address:'file:///local'},{resourceType:'quick'},{address:'data:text/plain,abc'}]){
+    assert.equal(elementInfo({...message,...changed},sender),null);
+  }
+});
+
+test('explicit enabled rules suppress duplicate suggestions, remove stale badges, and leave unrelated domains alone',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
+  const local=storage(),session=storage(),badges=new Map();
+  const api={onBeforeRequest:event(),onHeadersReceived:event(),onCompleted:event(),onErrorOccurred:event()};
+  globalThis.chrome={storage:{local,session},webRequest:api,
+    permissions:{onAdded:event(),onRemoved:event(),contains:async()=>true},
+    action:{async setBadgeBackgroundColor(){},async setBadgeText({tabId,text}){badges.set(tabId,text);}},
+    tabs:{onUpdated:event(),onRemoved:event(),onReplaced:event()}};
+  const {installMonitor,configure,snapshot,updatePreferences}=await import('../extension/monitor.js?covered');
+  installMonitor();
+  await configure(true);
+  const id='a'.repeat(36);
+  const rule=(host,kind='suffix',enabled=true)=>({host,kind,enabled,target:id});
+  const cfg={timeoutSeconds:1,ignored:[],fallback:'direct',profiles:[{id,name:'proxy',scheme:'http',host:'127.0.0.1',port:7890}],rules:[rule('wikipedia.org')]};
+  const rows=async(tab=2)=>(await snapshot(tab)).rows.map(r=>r.host);
+  const request=(host,tabId=2)=>({...req,url:'https://'+host+'/image.png',type:'image',tabId,requestId:host});
+  const fail=(host,tabId)=>{const r=request(host,tabId);api.onBeforeRequest.emit(r);api.onErrorOccurred.emit(r);};
+  await updatePreferences(cfg);
+  const hosts=['thumb.wikimedia.org','upload.wikimedia.org','auth.wikimedia.org'];
+  hosts.forEach(h=>fail(h));
+  fail('upload.wikimedia.org',3);
+  assert.deepEqual(await rows(),hosts);
+  assert.equal(badges.get(2),'3');
+  cfg.rules.push(rule('wikimedia.org'));
+  await updatePreferences(cfg);
+  assert.deepEqual(await rows(),[]);
+  assert.equal(badges.get(2),'');
+  assert.equal(badges.get(3),'');
+  fail('en.wikipedia.org');
+  fail('wikimedia.org');
+  fail('x.thumb.wikimedia.org');
+  const r=request('cdn.wikimedia.org');
+  api.onBeforeRequest.emit(r);
+  api.onCompleted.emit({...r,statusCode:404});
+  api.onBeforeRequest.emit(request('slow.wikimedia.org'));
+  await rows(); t.mock.timers.tick(1000);
+  assert.deepEqual(await rows(),[]);
+  cfg.rules.push(rule('one.test','exact'),rule('*.two.test','wildcard'),rule('^api[0-9]+\\.three\\.test$','regex'),rule('disabled.test','suffix',false));
+  await updatePreferences(cfg,[{host:'temp.test',kind:'suffix',target:id,until:Date.now()+5000}]);
+  for (const h of ['one.test','host.two.test','api12.three.test','cdn.temp.test']) fail(h);
+  assert.deepEqual(await rows(),[]);
+  const keep=['notwikimedia.org','sub.one.test','two.test','disabled.test'];
+  keep.forEach(h=>fail(h));
+  assert.deepEqual(await rows(),keep);
+  t.mock.timers.tick(5001);
+  fail('cdn.temp.test');
+  assert.deepEqual(await rows(),[...keep,'cdn.temp.test']);
+  await configure(false);
+});
+
+
+test('diagnostic bursts coalesce writes while preference and close barriers stay immediate',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
+  const local=storage(),session=storage(),badges=new Map();
+  const api={onBeforeRequest:event(),onHeadersReceived:event(),onCompleted:event(),onErrorOccurred:event()};
+  globalThis.chrome={storage:{local,session},webRequest:api,
+    permissions:{onAdded:event(),onRemoved:event(),contains:async()=>true},
+    action:{async setBadgeBackgroundColor(){},async setBadgeText({tabId,text}){badges.set(tabId,text);}},
+    tabs:{onUpdated:event(),onRemoved:event(),onReplaced:event(),query:async()=>[]},
+    scripting:{async getRegisteredContentScripts(){return[{id:'localswitch-elements'}];},async unregisterContentScripts(){}}};
+  await local.set({monitoring:true,elements:true});
+  const {snapshot,installMonitor,configure,updatePreferences}=await import('../extension/monitor.js?coalescing');
+  installMonitor();
+  await configure(true);
+  assert.equal((await snapshot(2)).elements,true);
+  const fail=r=>{api.onBeforeRequest.emit(r);api.onErrorOccurred.emit(r);};
+  const before=session.setCalls.length;
+  for(let i=0;i<20;i++) fail({...req,requestId:`r${i}`,url:`https://cdn.test/a${i}.js`});
+  await tick(t,40);
+  const state=await snapshot(2);
+  assert.equal(state.rows[0].count,20);
+  assert.ok(state.rows[0].items.length<=5);
+  assert.equal(session.setCalls.length-before,1);
+  assert.equal(badges.get(2),'1');
+  await updatePreferences({rules:[{kind:'suffix',host:'cdn.test',target:'proxy',enabled:true}],ignored:[],timeoutSeconds:5});
+  assert.deepEqual((await snapshot(2)).rows,[]);
+  assert.equal(badges.get(2),'');
+  await updatePreferences({rules:[],ignored:[],timeoutSeconds:5});
+  api.onBeforeRequest.emit({...req,requestId:'slow-close',tabId:2});
+  await tick(t,5000);
+  assert.equal((await snapshot(2)).rows[0].waiting,1);
+  api.onErrorOccurred.emit({...req,requestId:'slow-close',tabId:2});
+  await tick(t,0);
+  const beforeClose=session.setCalls.length;
+  await configure(false);
+  assert.equal(session.setCalls.length-beforeClose,0);
+  await tick(t,100);
+  assert.deepEqual(session.data,{});
+  assert.equal(badges.get(2),'');
+  const writesAfterClose=session.setCalls.length;
+  await tick(t,1000);
+  assert.equal(session.setCalls.length,writesAfterClose);
+  assert.equal((await snapshot(2)).enabled,false);
+});
+
+test('request bursts stay bounded and stale events cannot restore cleared rows',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
+  const local=storage(),session=storage(),badges=new Map();
+  const api={onBeforeRequest:event(),onHeadersReceived:event(),onCompleted:event(),onErrorOccurred:event()};
+  globalThis.chrome={storage:{local,session},webRequest:api,
+    permissions:{onAdded:event(),onRemoved:event(),contains:async()=>true},
+    action:{async setBadgeBackgroundColor(){},async setBadgeText({tabId,text}){badges.set(tabId,text);}},
+    tabs:{onUpdated:event(),onRemoved:event(),onReplaced:event(),query:async()=>[]}};
+  const {snapshot,installMonitor,configure}=await import('../extension/monitor.js?capacity');
+  installMonitor();
+  await configure(true);
+  const fail=r=>{api.onBeforeRequest.emit(r);api.onErrorOccurred.emit(r);};
+  for(let i=0;i<40;i++) fail({...req,requestId:`fail-${i}`,url:`https://h${i}.test/x`});
+  let state=await snapshot(2);
+  assert.equal(state.rows.length,32);
+  for(const row of state.rows) assert.ok(row.items.length<=5);
+  api.onBeforeRequest.emit({...req,type:'main_frame',method:'GET',requestId:'reset',tabId:2});
+  for(let i=0;i<4100;i++) api.onBeforeRequest.emit({...req,requestId:`burst-${i}`,tabId:2,url:`https://h${i%40}.test/x`});
+  for(let i=4099;i>=0;i--) api.onCompleted.emit({requestId:`burst-${i}`,tabId:2,statusCode:200});
+  api.onErrorOccurred.emit({...req,requestId:'burst-20',tabId:2});
+  api.onBeforeRequest.emit({...req,requestId:'repeat',tabId:2});
+  api.onCompleted.emit({requestId:'repeat',tabId:2,statusCode:200});
+  api.onErrorOccurred.emit({...req,requestId:'repeat',tabId:2});
+  assert.deepEqual((await snapshot(2)).rows,[]);
+  api.onBeforeRequest.emit({...req,requestId:'after-cap',tabId:2});
+  await tick(t,5000);
+  state=await snapshot(2);
+  assert.equal(state.rows.length,1);
+  assert.equal(state.rows[0].waiting,1);
+  api.onBeforeRequest.emit({...req,type:'main_frame',method:'GET',requestId:'new-document',tabId:2});
+  api.onErrorOccurred.emit({...req,requestId:'after-cap',tabId:2});
+  assert.deepEqual((await snapshot(2)).rows,[]);
+  await configure(false);
+});
+
+
+test('closing during a deferred session read cannot republish stale rows',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
+  const local=storage(),session=storage(),badges=new Map();
+  const api={onBeforeRequest:event(),onHeadersReceived:event(),onCompleted:event(),onErrorOccurred:event()};
+  globalThis.chrome={storage:{local,session},webRequest:api,
+    permissions:{onAdded:event(),onRemoved:event(),contains:async()=>true},
+    action:{async setBadgeBackgroundColor(){},async setBadgeText({tabId,text}){badges.set(tabId,text);}},
+    tabs:{onUpdated:event(),onRemoved:event(),onReplaced:event(),query:async()=>[]},
+    scripting:{async getRegisteredContentScripts(){return[{id:'localswitch-elements'}];},async unregisterContentScripts(){}}};
+  await local.set({monitoring:true,elements:true});
+  const {installMonitor,configure}=await import('../extension/monitor.js?close-read-race');
+  installMonitor();
+  await configure(true);
+  const originalGet=session.get.bind(session);
+  let release;
+  session.get=key=>new Promise(resolve=>{
+    release=()=>{ session.get=originalGet;resolve(originalGet(key)); };
+  });
+  api.onBeforeRequest.emit(req);
+  api.onErrorOccurred.emit(req);
+  for(let i=0;i<20&&!release;i++) await Promise.resolve();
+  assert.ok(release,'failure did not reach the deferred read');
+  const beforeClose=session.setCalls.length;
+  const stopping=configure(false);
+  release();
+  await stopping;
+  assert.equal(session.setCalls.length-beforeClose,0);
+  assert.deepEqual(session.data,{});
+  assert.equal(badges.get(2) ?? '','');
+  await tick(t,100);
+  assert.equal(session.setCalls.length-beforeClose,0);
 });

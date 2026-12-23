@@ -43,6 +43,8 @@ export const messages = {
   reselect:['请先重新选择连接模式。','Select a connection mode again.','接続モードを選び直してください。','연결 모드를 다시 선택하세요.'],
   addFirst:['请先添加本机代理。','Add a local proxy first.','先にローカルプロキシを追加してください。','먼저 로컬 프록시를 추가하세요.'],
   tempLimit:['临时规则最多 100 条。','Up to 100 temporary rules are supported.','一時ルールは 100 件までです。','임시 규칙은 최대 100개까지 지원됩니다.'],
+  invalidTempDuration:['临时时长只能为 5、30 或 60 分钟。','Choose 5, 30, or 60 minutes.','5、30、60 分のいずれかを選択してください。','5분, 30분 또는 60분을 선택하세요.'],
+  noTemporary:['临时规则不存在或已过期。','The temporary rule is missing or expired.','一時ルールがないか、期限切れです。','임시 규칙이 없거나 만료되었습니다.'],
   noUndo:['已没有可撤销的更改。','No change to undo.','元に戻せる変更はありません。','실행 취소할 변경 사항이 없습니다.'],
   invalidAction:['无效操作。','Invalid action.','無効な操作です。','잘못된 작업입니다.'],
   noAccess:['浏览器尚未提供监控权限，请重试。','Monitoring permission unavailable. Try again.','監視権限を取得できません。もう一度お試しください。','모니터링 권한이 없습니다. 다시 시도하세요.']

@@ -128,6 +128,61 @@ test('temporary mode expires in PAC and is removed on session loss',async()=>{
   assert.equal((await send('read')).data.active,'auto');
   assert.doesNotMatch(value.pacScript.data,/temp\.test/);
 });
+test('formal direct quick rules work without a proxy profile',async()=>{
+  await send('save',{data:{...data,profiles:[],rules:[],fallback:'direct'}});
+  const result=await send('quick',{hosts:['direct-only.test'],target:'direct'});
+  assert.equal(result.data.active,'auto');
+  assert.equal(result.data.cfg.rules[0].target,'direct');
+  assert.equal(result.data.cfg.rules[0].host,'direct-only.test');
+  assert.ok((await send('quick',{hosts:['bad.test'],target:'direct',temporary:true})).error);
+});
+test('temporary durations are bounded and invalid input has no writes',async()=>{
+  await send('save',{data});
+  for (const minutes of [0,1,61,-5,1.5,'30',null,NaN]) {
+    const callCount=calls.length;
+    const before=JSON.stringify(memory);
+    const result=await send('quick',{hosts:['bad.test'],target:id,temporary:true,minutes});
+    assert.ok(result.error,String(minutes));
+    assert.equal(calls.length,callCount,String(minutes));
+    assert.equal(JSON.stringify(memory),before,String(minutes));
+  }
+  for (const minutes of [5,30,60]) {
+    const started=Date.now();
+    const result=await send('quick',{hosts:['temp.test'],target:id,temporary:true,minutes});
+    assert.ok(result.data.temps[0].until>=started+minutes*60000);
+    assert.ok(result.data.temps[0].until<=Date.now()+minutes*60000);
+  }
+  const promoted=await send('promoteTemp',{host:'temp.test'});
+  assert.equal(promoted.data.temps.length,0);
+  assert.equal(promoted.data.cfg.rules[0].host,'temp.test');
+  assert.equal(promoted.data.cfg.rules[0].target,id);
+  assert.equal(promoted.data.canUndo,true);
+  const restored=await send('undo');
+  assert.equal(restored.data.temps.length,1);
+  assert.equal(restored.data.cfg.rules.some(r=>r.host==='temp.test'),false);
+});
+test('promotion enforces rule limits and rolls back storage failures',async()=>{
+  const rules=Array.from({length:500},(_,i)=>({kind:'suffix',host:`h${i}.test`,target:'direct',enabled:true}));
+  await send('save',{data:{...data,rules}});
+  await send('quick',{hosts:['temp.test'],target:id,temporary:true,minutes:5});
+  const full=await send('promoteTemp',{host:'temp.test'});
+  assert.ok(full.error);
+  assert.equal(full.data,undefined);
+  let state=await send('read');
+  assert.equal(state.data.temps.length,1);
+  assert.equal(state.data.cfg.rules.length,500);
+  assert.equal(state.data.cfg.rules.some(r=>r.host==='temp.test'),false);
+  await send('save',{data:{...data,rules:rules.slice(1)}});
+  const before=structuredClone(value);
+  failSave=true;
+  const failed=await send('promoteTemp',{host:'temp.test'});
+  assert.match(failed.error,/quota/);
+  failSave=false;
+  state=await send('read');
+  assert.equal(state.data.temps.length,1);
+  assert.equal(state.data.cfg.rules.some(r=>r.host==='temp.test'),false);
+  assert.deepEqual(value,before);
+});
 test('confirmation scope defaults to suffix, accepts exact and rejects unknown types before writes',async()=>{
   await send('save',{data});
   const quick={hosts:['site.test'],target:id};
@@ -193,4 +248,14 @@ test('switches refresh only a loading tab, global profile changes count, quick a
   tab.status='complete';
   await send('quick',quick);
   assert.equal(actions.length,3);
+});
+test('an explicitly requested save reloads only the verified current page',async t=>{
+  const tab={active:true,status:'complete',url:pageUrl};
+  const actions=watchTab(t,tab);
+  await send('save',{data});
+  const next={...data,rules:[{...data.rules[0],enabled:false}]};
+  const result=await send('save',{...ref,data:next,reload:true});
+  assert.equal(result.error,undefined);
+  assert.equal(result.data.cfg.rules[0].enabled,false);
+  assert.deepEqual(actions,[['reload',7,{bypassCache:true}]]);
 });
