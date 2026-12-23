@@ -2,7 +2,7 @@
 
 [English](#localswitch-privacy-notice)
 
-适用于 2.1.0、2.1.1、2.2.0、2.2.1 和 2.3.0 版，更新于 2026 年 12 月 22 日。
+适用于 2.1.0、2.1.1、2.2.0、2.2.1、2.3.0 和 2.4.0 版，更新于 2026 年 12 月 23 日。
 
 LocalSwitch 用于在直连和本机代理之间切换、按域名分流，并可由用户主动启用失败请求诊断。扩展本身不向开发者、统计服务或其他外部接收方上传数据，不使用云同步、广告、用户追踪、远程代码或在线规则服务。
 
@@ -14,9 +14,11 @@ LocalSwitch 用于在直连和本机代理之间切换、按域名分流，并�
 
 ## 可选请求监控
 
-默认关闭。开启时申请 webRequest 和 HTTP、HTTPS 网站访问权限，覆盖页面及其跨域资源。用户授权后，浏览器可向扩展提供普通标签页的请求信息。扩展用请求编号与标签页关联请求，不保留成功请求的访问历史，不读取正文、Cookie、授权头或响应内容。
+默认关闭。开启时申请 webRequest 和 HTTP、HTTPS、WS、WSS 网站及握手访问权限，覆盖页面及其跨域资源。用户授权后，浏览器可向扩展提供普通标签页的请求信息。扩展用请求编号与标签页关联请求，不保留成功请求的访问历史，不读取正文、Cookie、授权头或响应内容。
 
 从 2.2.0 起，网络监控也会记录失败资源类型和 HTTP 状态。另有默认关闭的「补充检测元素错误」。用户主动授权 scripting 后，扩展才在普通 HTTP(S) 顶层页面的隔离环境中注册随包提供的监听器，捕获图片、脚本、样式表和音视频的加载错误。监听器将元素类型及去除凭据、查询参数和片段的资源地址交给本机扩展后台，按同样的脱敏和会话清理策略处理。它不读取网页正文、表单值或请求正文，不在网页中显示提示，不修改代理。每个文档最多上报 64 个不同的类型与地址组合。关闭该选项或监控会停止监听并清理补充记录。
+
+从 2.4.0 起，监控还覆盖 WebSocket 握手和默认 `/socket.io/` 路径的 polling 请求。扩展按同样的会话保留和脱敏策略处理协议类型、错误类别、Chrome 提供时的 HTTP 状态及处理过的握手地址。Socket.IO 的 transport 参数仅用于当次识别，查询参数不会保存。Chrome 可能只把握手拒绝报告为通用连接失败。本版不读取或记录连接关闭、消息帧、WebTransport、WebRTC、请求头或普通 API 的 HTTP 错误。
 
 为提前提示等待中的请求，扩展在内存中暂存请求编号、所属标签页、开始时间、域名及处理过的地址。达到用户设定的阈值后，提醒会保存在本机会话内存中，供后台休眠唤醒后继续显示。收到响应头、完成或取消后移除相应等待提醒。设为 0 可关闭提前提醒。扩展不会为测速而额外发起网络请求。
 
@@ -34,7 +36,7 @@ Chrome 访问网站、刷新页面或解析域名会产生网络通信。用户�
 
 ## LocalSwitch privacy notice
 
-Applies to versions 2.1.0, 2.1.1, 2.2.0, 2.2.1 and 2.3.0. Updated December 22, 2026.
+Applies to versions 2.1.0, 2.1.1, 2.2.0, 2.2.1, 2.3.0 and 2.4.0. Updated December 23, 2026.
 
 LocalSwitch manages Chrome proxy settings in regular windows. Its optional request monitor helps you decide which domains to route through a local proxy. The extension does not upload your data to its developers, analytics providers or other external services. It has no ads, tracking identifiers, cloud sync or remote rule downloads.
 
@@ -43,11 +45,15 @@ LocalSwitch manages Chrome proxy settings in regular windows. Its optional reque
 - **Proxy settings.** Chrome applies your chosen connection mode. Automatic mode uses a locally generated proxy auto-configuration (PAC) script containing matching rules and loopback endpoints. Chrome may persist this script on your device, including temporary domains.
 - **Local storage.** Profiles, rules, ignored hosts, language, preferences and timeout settings remain on your device. The extension adds no separate encryption. Avoid secrets in names and rules. Exported JSON files contain your saved proxy configuration.
 - **Active tab.** Opening the popup lets LocalSwitch display the host and matching rule. It uses a bundled Public Suffix List to suggest a domain without contacting a server. It briefly compares page addresses before attempting a reload. Saved rules require confirmation. Temporary rules apply immediately for 5, 30, or 60 minutes and can be promoted to permanent rules stored in local configuration. Undo and temporary state use session memory.
-- **Optional monitoring.** Off by default. If you grant webRequest and HTTP/HTTPS site access, the extension can observe network events across regular tabs, including third-party subresources. It does not read request bodies, response content, cookies or authorization headers. Pending requests are tracked in memory using tab and request IDs, timing, domain and a reduced URL. Set the threshold to zero to disable early alerts. Alerts clear on receipt of response headers, completion or cancellation. Diagnostics never send test traffic.
+- **Optional monitoring.** Off by default. If you grant webRequest plus HTTP/HTTPS and WS/WSS handshake access, the extension can observe network events across regular tabs, including third-party subresources. It does not read request bodies, response content, cookies or authorization headers. Pending requests are tracked in memory using tab and request IDs, timing, domain and a reduced URL. Set the threshold to zero to disable early alerts. Alerts clear on receipt of response headers, completion or cancellation. Diagnostics never send test traffic.
 
 ### Optional element detection in 2.2.0
 
 Network monitoring also reports failed resource types and HTTP status codes. A separate, off-by-default scripting permission allows a bundled isolated listener on regular top-level HTTP(S) pages. It reports image, script, stylesheet and media load errors to the local extension worker. It strips credentials, queries and fragments before sending the resource address and type to the worker for the same session-only processing. It handles up to 64 unique address and type pairs per document. It does not read page text or form values, show anything on the page, or change proxy settings. Turning this feature or monitoring off stops the listener and clears supplemental records.
+
+### WebSocket and Socket.IO in 2.4.0
+
+Monitoring also covers WebSocket handshakes and polling requests at the default `/socket.io/` endpoint. Protocol type, error category, HTTP status when Chrome provides it, and reduced handshake addresses use the same session-only retention and redaction rules. Socket.IO transport parameters are used only for in-memory classification; queries are never stored. Chrome may report a rejected handshake only as a generic connection failure. This release does not read or record connection closure, message frames, WebTransport, WebRTC, request headers, or ordinary API HTTP errors.
 
 ### Retention, sharing and control
 

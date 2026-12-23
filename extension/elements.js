@@ -1,8 +1,8 @@
-import {grants, requestInfo} from './diagnostics.js';
+import {requestInfo} from './diagnostics.js';
 
 export const elementGrant = {permissions:['scripting']};
 const id = 'localswitch-elements';
-const registration = {id, matches:grants.origins, js:['element-events.js'],
+const registration = {id, matches:['http://*/*','https://*/*'], js:['element-events.js'],
   runAt:'document_start', allFrames:false, world:'ISOLATED'};
 
 export async function enableElements(want) {

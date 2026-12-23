@@ -1,4 +1,4 @@
-# LocalSwitch 2.3.0 · Local proxy switching
+# LocalSwitch 2.4.0 · Local proxy switching
 
 [简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)　·　[♡ Sponsor LocalSwitch](#sponsor)
 
@@ -10,7 +10,7 @@ A Chrome Manifest V3 extension for switching local proxies, routing by domain, a
 
 1. Open `chrome://extensions/` and enable **Developer mode**.
 2. Select **Load unpacked** and choose the repository's `extension` folder. If using a ZIP, extract it to a permanent location and select the folder that directly contains `manifest.json`.
-3. To upgrade an unpacked copy, use the reload button on its extension card and check that the version is 2.3.0. Uninstalling clears local data. Loading from a different folder may change the extension ID and leave existing settings under the old ID.
+3. To upgrade an unpacked copy, use the reload button on its extension card and check that the version is 2.4.0. Uninstalling clears local data. Loading from a different folder may change the extension ID and leave existing settings under the old ID.
 4. Pin LocalSwitch to the toolbar. Chrome keeps its current proxy configuration until you select a mode. You can enable **Auto** immediately, with direct connections as the initial fallback.
 
 ## Interface language
@@ -23,9 +23,11 @@ LocalSwitch follows Chrome's interface language by default and falls back to Eng
 
 For resources that fail even after an HTTP success, enable **Detect element errors**, grant the separate optional `scripting` permission and reload. A bundled isolated listener observes image, external script, stylesheet and media errors in regular top-level HTTP(S) pages without reading page text or changing the page. A proxy may not resolve missing files, invalid formats or site policy restrictions.
 
+From 2.4.0, monitoring also covers WebSocket handshakes and polling requests at the default `/socket.io/` endpoint. Network errors, HTTP errors when Chrome exposes a status, and slow responses appear as WebSocket or Socket.IO. Chrome may report a rejected handshake only as a generic connection failure. Query parameters are used only for in-memory classification and are not stored. Connection closure, message frames, WebTransport, WebRTC, and ordinary API HTTP errors are outside this release.
+
 Hosts covered by an enabled explicit rule or an unexpired temporary rule are omitted from failure suggestions, timeout alerts and badge counts. Saving a rule clears matching alerts across tabs. The fallback alone does not count as a rule. After disabling or deleting a rule, new failures can appear again.
 
-[LocalSwitch · 2.3.0](elements.png)
+[LocalSwitch · 2.4.0](elements.png)
 
 - Add a local proxy in Settings using `127.0.0.1` or `::1`, the service port, and the protocol Chrome uses to connect to it (HTTP, HTTPS, SOCKS4, or SOCKS5). LocalSwitch requires an existing proxy service. It stores no proxy credentials.
 - **Global** sends traffic that Chrome can proxy through the selected local proxy. The selector switches the active proxy immediately. **Direct** forces a direct connection. **Release control** removes LocalSwitch's proxy settings so Chrome can use its previous configuration, including a system proxy if configured. LocalSwitch can control proxies in regular Chrome windows only.
@@ -63,12 +65,13 @@ You can search, reorder, and disable rules, or select filtered rules to enable, 
 
 ## Permissions and development
 
-Required permissions are `proxy`, `storage`, and `activeTab`. Monitor optionally requests `webRequest` and HTTP/HTTPS site access. LocalSwitch uses no remote PAC, telemetry, cloud sync, or request bodies. Your chosen proxy may see or forward traffic. [Privacy statement (Simplified Chinese)](PRIVACY.md)
+Required permissions are `proxy`, `storage`, and `activeTab`. Monitor optionally requests `webRequest` plus HTTP/HTTPS and WS/WSS handshake access. LocalSwitch uses no remote PAC, telemetry, cloud sync, or request bodies. Your chosen proxy may see or forward traffic. [Privacy statement (Simplified Chinese)](PRIVACY.md)
 
 - Run `npm test` with Node.js 22 or later for unit tests.
 - Run `npm run test:browser` with Playwright 1.58.2 and the matching Chrome for Testing. Set `PLAYWRIGHT_PATH` if using an existing Playwright installation. The browser tests use a temporary profile, local services, and locally resolved `.test` domains.
 - `npm run test:languages` checks browser-language detection, all four languages, saved settings and proxy status.
 - Run `npm run test:diagnostics` for timeout alerts and failed-request actions with pregranted permissions in a temporary copy. This does not exercise Chrome's native permission prompt. Run `npm run test:loading` to check retries while the main document or a subresource is loading.
+- Run `npm run test:protocols` against local WebSocket Upgrade and Socket.IO services for 101 responses, handshake failures, polling HTTP errors, slow-response cleanup, ordinary API exclusion, and redaction.
 - Run `node scripts/build-suffixes.mjs` to regenerate `extension/public-suffixes.js` offline from `public_suffix_list.dat`. The bundled list uses MPL 2.0. [License for the bundled list](extension/MPL-2.0.txt)
 
 <a id="sponsor"></a>
