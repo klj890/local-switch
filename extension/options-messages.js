@@ -37,7 +37,7 @@ export const messages = {
   opt_ignored_title: ['忽略的域名', 'Ignored domains', '除外するドメイン', '제외된 도메인'],
   opt_ignored_help: ['忽略列表中的域名不计入网络错误统计。', 'Network errors for ignored domains are excluded from monitoring.', '除外したドメインのネットワークエラーは監視に含めません。', '제외 목록에 있는 도메인의 네트워크 오류는 모니터링에 집계되지 않습니다.'],
   opt_backup_title: ['配置备份', 'Configuration backup', '設定のバックアップ', '설정 백업'],
-  opt_backup_help: ['导入 JSON 文件会替换当前本机配置。可先导出备份。', 'Importing a JSON file replaces the current configuration on this device. You can export a backup first.', 'JSON ファイルを読み込むと、この端末の現在の設定が置き換わります。先にバックアップを保存できます。', 'JSON 파일을 가져오면 이 기기의 현재 설정이 교체됩니다. 먼저 백업을 내보낼 수 있습니다.'],
+  opt_backup_help: ['可先预览替换或合并后的差异。确认导入时会自动下载当前配置备份。', 'Preview changes before replacing or merging. A backup of the current configuration is downloaded automatically when you confirm.', '置換またはマージ後の差分を事前に確認できます。確定時に現在の設定のバックアップを自動でダウンロードします。', '교체 또는 병합 후의 차이를 미리 확인할 수 있습니다. 확인하면 현재 구성 백업을 자동으로 다운로드합니다.'],
   opt_export: ['导出 JSON', 'Export JSON', 'JSON を書き出す', 'JSON 내보내기'],
   opt_import: ['导入 JSON', 'Import JSON', 'JSON を読み込む', 'JSON 가져오기'],
   opt_import_file: ['选择 JSON 配置文件', 'Choose a JSON configuration file', 'JSON 設定ファイルを選択', 'JSON 설정 파일 선택'],

@@ -95,7 +95,7 @@ function render() {
   const routedTarget = temporary?.target ?? rule?.target ?? (active === 'auto' ? cfg.fallback : active);
   $('add').hidden = Boolean(alreadyRouted && !temporary);
   $('temp').hidden = Boolean(alreadyRouted);
-  $('directSite').hidden = !host() || ['off','unknown','direct'].includes(active) || routedTarget === 'direct';
+  $('directSite').hidden = !host() || Boolean(blocked) || ['off','unknown','direct'].includes(active) || routedTarget === 'direct';
   $('disableRule').hidden = active !== 'auto' || Boolean(temporary) || !rule;
   $('add').parentElement.hidden = ['add','directSite','temp'].every(id=>$(id).hidden);
   $('add').disabled = $('temp').disabled = disabled();
