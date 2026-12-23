@@ -146,7 +146,7 @@ async function checkDeadlines(changed = new Set()) {
 function start({type,requestId,tabId,method,url}) {
   if (tabId < 0) return;
   const since = Date.now();
-  const info = requestInfo(url);
+  const info = requestInfo(url,type);
   serial(async()=>{
     if (!enabled) return;
     if (type === 'main_frame') await reset(tabId);

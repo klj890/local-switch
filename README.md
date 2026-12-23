@@ -1,4 +1,4 @@
-# LocalSwitch 2.3.0 · 本机代理切换
+# LocalSwitch 2.4.0 · 本机代理切换
 
 [简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)　·　[♡ 赞助项目](#sponsor)
 
@@ -10,7 +10,7 @@
 
 1. 在 Chrome 打开 `chrome://extensions/`，开启「开发者模式」。
 2. 点击「加载已解压的扩展程序」，选择本项目的 `extension` 文件夹。如果使用 ZIP，先解压至固定位置，选择直接包含 `manifest.json` 的文件夹。
-3. 若已从同一路径加载旧版，直接点击扩展卡片上的重新加载按钮，核对版本 2.3.0。不要先卸载，卸载会清除本机存储。不同目录加载的未打包扩展可能具有不同 ID，无法自动共享原有配置。
+3. 若已从同一路径加载旧版，直接点击扩展卡片上的重新加载按钮，核对版本 2.4.0。不要先卸载，卸载会清除本机存储。不同目录加载的未打包扩展可能具有不同 ID，无法自动共享原有配置。
 4. 在工具栏固定 LocalSwitch。首次安装不接管 Chrome。选择「自动」即可先按默认方式直连，无需预先创建代理或规则。
 
 ## 界面语言
@@ -23,9 +23,11 @@
 
 如需发现 HTTP 成功但浏览器仍无法加载的图片等资源，请展开「补充检测元素错误」，勾选同名开关，授权后刷新页面。此项单独申请可选的 `scripting` 权限，仅在普通 HTTP(S) 顶层页面监听图片、外部脚本、样式表和音视频的资源加载错误。不会读取网页正文或改变页面内容。此类错误也可能由文件损坏或站点策略造成，代理未必能解决。
 
+从 2.4.0 起，网络监控也覆盖 WebSocket 握手和默认 `/socket.io/` 路径的 polling 请求。握手或 polling 的网络错误、HTTP 错误（Chrome 提供状态时）和等待响应会显示为 WebSocket 或 Socket.IO。Chrome 可能只把握手拒绝报告为通用连接失败。查询参数仅用于当次识别，不会保存。连接关闭、消息帧、WebTransport、WebRTC 和普通 API 的 HTTP 错误不在本版范围内。
+
 已被启用的明确规则或未过期临时规则覆盖的主机，不再计入失败列表、等待提醒和角标。保存规则后立即清理各标签页中对应的旧提示。精确域名、含子域名、通配符和正则按原有范围匹配，默认连接方式不算明确规则。停用或删除规则后，新的失败请求可再次提示。
 
-[LocalSwitch · 2.3.0](elements.png)
+[LocalSwitch · 2.4.0](elements.png)
 
 - 在「管理规则与代理」里新增本机代理，填写本机服务实际使用的地址、协议和端口。只接受 127.0.0.1 和 ::1。协议可选 HTTP、HTTPS、SOCKS4、SOCKS5，指 Chrome 与本机代理之间的协议。扩展不提供代理服务，不保存认证凭据。
 - 「全局」通过选中的本机代理连接 Chrome 支持代理的目标。切换下拉框会立即更换代理。「直连」强制 Chrome 绕过代理。「释放控制权」撤销扩展的设置，恢复 Chrome 的原有配置，可能包括系统代理。
@@ -78,12 +80,13 @@
 
 ## 权限与验证
 
-仅必需 `proxy`、`storage`、`activeTab`。可选 `webRequest` 和 HTTP/HTTPS 网站访问供诊断使用。没有远程 PAC、遥测、外部资源、云同步或请求正文读取。未提交商店审核。
+仅必需 `proxy`、`storage`、`activeTab`。可选 `webRequest` 和 HTTP/HTTPS/WS/WSS 网站及握手访问供诊断使用。没有远程 PAC、遥测、外部资源、云同步或请求正文读取。未提交商店审核。
 
 - 在 Node.js 22 或更高版本运行 `npm test`。测试覆盖地址校验、PAC 执行、正则、权限、晚到错误、脱敏、回滚、撤销和临时规则到期。
 - 浏览器测试使用 Playwright 1.58.2 和对应 Chrome for Testing。可通过 PLAYWRIGHT_PATH 指向已有的 playwright 包。执行 `npm run test:browser` 测试原始清单，使用独立临时资料、本机服务与仅本机解析的 .test 域名。
 - `npm run test:languages` 检查跟随浏览器、四语切换、设置保存与代理状态。
 - 执行 `npm run test:diagnostics`，临时副本预授诊断权限，验证等待阈值保存、响应开始后的提醒清理、提前加入代理、跨域脚本失败、角标、脱敏、临时代理、批量与单项恢复、撤销和忽略。该测试不覆盖原生授权对话框。测试文件和依赖均不打入发布包。
+- 执行 `npm run test:protocols`，使用本机 WebSocket Upgrade 和 Socket.IO 服务验证 101、握手失败、polling HTTP 错误、等待清理、普通 API 排除和脱敏。
 - 执行 `npm run test:loading`，在临时副本中仅预授权本机解析的 HTTP .test 域名，验证主文档挂起、子资源挂起和加载中切换全局代理。检查目标地址和代理收到的主页面请求次数。
 
 参考 [Chrome webRequest](https://developer.chrome.com/docs/extensions/reference/api/webRequest)、[可选权限](https://developer.chrome.com/docs/extensions/reference/api/permissions)、[Chromium 代理说明](https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md)、[MV3 商店要求](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements)。

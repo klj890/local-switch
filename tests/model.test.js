@@ -81,12 +81,12 @@ test('permissions and local-only runtime guardrails', () => {
   assert.equal(manifest.manifest_version,3);
   assert.deepEqual(manifest.permissions,['proxy','storage','activeTab']);
   assert.deepEqual(manifest.optional_permissions,['webRequest','scripting']);
-  assert.deepEqual(manifest.optional_host_permissions,['http://*/*','https://*/*']);
+  assert.deepEqual(manifest.optional_host_permissions,['http://*/*','https://*/*','ws://*/*','wss://*/*']);
   for (const key of ['host_permissions','content_scripts','externally_connectable','web_accessible_resources','update_url']) assert.equal(manifest[key],undefined);
   assert.match(manifest.content_security_policy.extension_pages,/connect-src 'none'/);
   for (const file of readdirSync(dir).filter(f=>/\.(js|html|css)$/.test(f))) {
     const src = readFileSync(new URL(file,dir),'utf8');
-    assert.doesNotMatch(src.replaceAll("'https://'",'').replaceAll('https://example.com/' ,'').replaceAll('http://*/*','').replaceAll('https://*/*',''),/https?:\/\/|\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|storage\.sync|\.innerHTML|\beval\s*\(|dnsResolve|myIpAddress|window\.open/);
+    assert.doesNotMatch(src.replaceAll("'https://'",'').replaceAll('https://example.com/' ,'').replaceAll('http://*/*','').replaceAll('https://*/*',''),/https?:\/\/|\bfetch\s*\(|XMLHttpRequest|\bnew\s+WebSocket\s*\(|EventSource|sendBeacon|storage\.sync|\.innerHTML|\beval\s*\(|dnsResolve|myIpAddress|window\.open/);
   }
 });
 test('zero profiles and zero rules can activate automatic mode', () => {

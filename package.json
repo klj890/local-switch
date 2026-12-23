@@ -8,7 +8,8 @@
     "test:languages": "node tests/languages.cjs",
     "test:browser": "node tests/browser.cjs",
     "test:loading": "node tests/loading.cjs",
-    "test:diagnostics": "GRANTED_FIXTURE=1 node tests/diagnostics.cjs"
+    "test:diagnostics": "GRANTED_FIXTURE=1 node tests/diagnostics.cjs",
+    "test:protocols": "node tests/protocols.cjs"
   },
   "devDependencies": { "playwright": "1.58.2" }
 }

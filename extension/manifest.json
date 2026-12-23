@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "minimum_chrome_version": "106",
   "description": "__MSG_extDescription__",
   "permissions": [
@@ -34,7 +34,9 @@
   ],
   "optional_host_permissions": [
     "http://*/*",
-    "https://*/*"
+    "https://*/*",
+    "ws://*/*",
+    "wss://*/*"
   ],
   "default_locale": "en"
 }
