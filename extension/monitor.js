@@ -68,6 +68,7 @@ async function writeNow(tabId, rows) {
   await badge(tabId,combineRows(rows,slow).length);
 }
 function publish(tabId, rows) {
+  if (!enabled) return;
   const previous = writes.get(tabId);
   if (previous) clearTimeout(previous.timer);
   const entry = {rows,timer:undefined};
@@ -169,8 +170,8 @@ function headers(details) {
     }
   });
 }
-async function changeElements(want) {
-  await flushAll();
+async function changeElements(want, flushDiagnostics = true) {
+  if (flushDiagnostics) await flushAll();
   elements = await enableElements(want);
   if (!elements && enabled) {
     for (const [key,rows] of Object.entries(await session.get(null))) {
@@ -183,7 +184,7 @@ async function changeElements(want) {
       await publish(Number(key.slice(prefix.length)),kept);
     }
   }
-  await flushAll();
+  if (flushDiagnostics) await flushAll();
   return elements;
 }
 export function setElements(want) {
@@ -274,7 +275,7 @@ export function configure(want) {
       enabled = allowed && (want ?? previous);
       const previousElements = (await local.get('elements')).elements === true;
       const canInspect = previousElements && enabled && await chrome.permissions.contains(elementGrant);
-      if (previousElements || elements) await changeElements(Boolean(canInspect));
+      if (previousElements || elements) await changeElements(Boolean(canInspect),want !== false);
       if (enabled) {
         attach();
         if (!listening) throw new Error(t('noAccess'));

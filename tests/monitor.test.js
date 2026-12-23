@@ -328,3 +328,37 @@ test('request bursts stay bounded and stale events cannot restore cleared rows',
   assert.deepEqual((await snapshot(2)).rows,[]);
   await configure(false);
 });
+
+
+test('closing during a deferred session read cannot republish stale rows',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
+  const local=storage(),session=storage(),badges=new Map();
+  const api={onBeforeRequest:event(),onHeadersReceived:event(),onCompleted:event(),onErrorOccurred:event()};
+  globalThis.chrome={storage:{local,session},webRequest:api,
+    permissions:{onAdded:event(),onRemoved:event(),contains:async()=>true},
+    action:{async setBadgeBackgroundColor(){},async setBadgeText({tabId,text}){badges.set(tabId,text);}},
+    tabs:{onUpdated:event(),onRemoved:event(),onReplaced:event(),query:async()=>[]},
+    scripting:{async getRegisteredContentScripts(){return[{id:'localswitch-elements'}];},async unregisterContentScripts(){}}};
+  await local.set({monitoring:true,elements:true});
+  const {installMonitor,configure}=await import('../extension/monitor.js?close-read-race');
+  installMonitor();
+  await configure(true);
+  const originalGet=session.get.bind(session);
+  let release;
+  session.get=key=>new Promise(resolve=>{
+    release=()=>{ session.get=originalGet;resolve(originalGet(key)); };
+  });
+  api.onBeforeRequest.emit(req);
+  api.onErrorOccurred.emit(req);
+  for(let i=0;i<20&&!release;i++) await Promise.resolve();
+  assert.ok(release,'failure did not reach the deferred read');
+  const beforeClose=session.setCalls.length;
+  const stopping=configure(false);
+  release();
+  await stopping;
+  assert.equal(session.setCalls.length-beforeClose,0);
+  assert.deepEqual(session.data,{});
+  assert.equal(badges.get(2) ?? '','');
+  await tick(t,100);
+  assert.equal(session.setCalls.length-beforeClose,0);
+});
